@@ -53,6 +53,14 @@ MAX_ENTRY_H1 = 0.15
 # 5-minute buys/sells over this lost 4-5% a trade in both halves of Nov 4-14,
 # in every family, across about 430 entries and 100+ tickers; 1.0-1.2 was best.
 MAX_ENTRY_BUY_RATIO = 1.2
+# The h1 and buy-ratio caps were also fitted on pools older than 12 h. In the
+# Nov 26-28 snapshots, 2-12 h pools over the liquidity floor that only these caps
+# skipped were up a mean 9% (median 4%) an hour later after a 2% round trip,
+# across 27 tickers and every day, while the ones the caps let through sat flat.
+# Those are snapshot prices, not fills, so a genome with young_caps_free set
+# skips both caps, and the top of its own h1 band, on pools younger than
+# H24_CAP_MIN_AGE_H; the m5 cap still applies. Entries it took only because of
+# the gene carry ctx.capfree: split them out before trusting them.
 
 # name -> (low, high, kind). kind "f" float, "i" int, "log" float sampled in log space.
 RANGES: dict[str, tuple[float, float, str]] = {
@@ -83,7 +91,7 @@ RANGES: dict[str, tuple[float, float, str]] = {
     "max_hold_min": (20, 360, "log"),
     "cooldown_min": (5, 120, "log"),
 }
-BOOLS = ("pump_only", "use_trail", "fade_exit", "young_h24_free")
+BOOLS = ("pump_only", "use_trail", "fade_exit", "young_h24_free", "young_caps_free")
 LOOSE = {
     "min_liq": MIN_LIQ_USD,
     "min_t5_rank": 1.0,
@@ -207,6 +215,31 @@ def h24_capped(rec: dict, s: dict | None = None) -> bool:
     return s is not None and not s.get("young_h24_free", False)
 
 
+def caps_free(rec: dict, s: dict | None = None) -> bool:
+    """True when the h1 and buy-ratio caps are lifted for ``rec`` under ``s``.
+
+    With ``s`` None, answers for the most permissive genome (gene set).
+    """
+    if rec.get("age_h", 0.0) >= H24_CAP_MIN_AGE_H:
+        return False
+    return s is None or bool(s.get("young_caps_free", False))
+
+
+def hard_capped(rec: dict, s: dict | None = None) -> bool:
+    """True when a hard entry cap (m5, h1, h24, 5-minute buy ratio) skips ``rec``.
+
+    With ``s`` None, answers for the most permissive genome.
+    """
+    pc, tx = rec["pc"], rec["tx"]["m5"]
+    ratio = tx["buys"] / max(tx["sells"], 1)
+    free = caps_free(rec, s)
+    return (
+        pc["m5"] > MAX_ENTRY_M5
+        or (h24_capped(rec, s) and pc["h24"] > MAX_ENTRY_H24)
+        or (not free and (pc["h1"] > MAX_ENTRY_H1 or ratio > MAX_ENTRY_BUY_RATIO))
+    )
+
+
 def is_pump(rec: dict) -> bool:
     return rec["mint"].endswith("pump") or "pump" in rec["dex"]
 
@@ -232,16 +265,13 @@ def entry_signal(s: dict, rec: dict, prev_ranks: dict[str, int] | None) -> bool:
             return False
     pc, tx, vol = rec["pc"], rec["tx"]["m5"], rec["vol"]
     capped = h24_capped(rec, s)
-    if pc["m5"] > MAX_ENTRY_M5 or pc["h1"] > MAX_ENTRY_H1:
-        return False
-    if capped and pc["h24"] > MAX_ENTRY_H24:
+    free = caps_free(rec, s)
+    if hard_capped(rec, s):
         return False
     t5 = ranks.get("trend5m")
     if t5 is not None and t5 < s.get("min_t5_rank", 1.0):
         return False
     ratio = tx["buys"] / max(tx["sells"], 1)
-    if ratio > MAX_ENTRY_BUY_RATIO:
-        return False
     if ratio < s["buy_ratio_min"] or vol["m5"] < s["min_m5_vol"]:
         return False
     if tx["buyers"] < s["min_m5_buyers"]:
@@ -254,7 +284,7 @@ def entry_signal(s: dict, rec: dict, prev_ranks: dict[str, int] | None) -> bool:
         return False
     fam = s["family"]
     in_m5 = s["m5_min"] <= pc["m5"] <= s["m5_max"]
-    in_h1 = s["h1_min"] <= pc["h1"] <= s["h1_max"]
+    in_h1 = s["h1_min"] <= pc["h1"] and (free or pc["h1"] <= s["h1_max"])
     if fam in ("momentum", "dip"):
         return in_m5 and in_h1
     if fam == "surge":
@@ -336,4 +366,6 @@ def describe(s: dict) -> str:
         parts.append("pump-only")
     if s.get("young_h24_free"):
         parts.append("no h24 cap <24h")
+    if s.get("young_caps_free"):
+        parts.append("no h1/bs cap <24h")
     return " | ".join(parts)

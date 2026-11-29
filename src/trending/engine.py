@@ -41,11 +41,13 @@ from trending.strategy import (
     MIN_POOL_AGE_H,
     RANGES,
     SEARCH_FAMILIES,
+    caps_free,
     crossover,
     describe,
     entry_signal,
     exit_reason,
     h24_capped,
+    hard_capped,
     mutate,
     random_strategy,
     repair,
@@ -175,7 +177,15 @@ def gate_funnel(recs, relaunch: set[str]) -> dict[str, int]:  # noqa: ANN001
     Tells "nothing qualifies" apart from "strategies too narrow" when no
     position has opened for hours.
     """
-    out = {"pools": 0, "age": 0, "liq": 0, "fresh_ticker": 0, "not_calm": 0, "caps": 0}
+    out = {
+        "pools": 0,
+        "age": 0,
+        "liq": 0,
+        "fresh_ticker": 0,
+        "not_calm": 0,
+        "caps": 0,
+        "caps_gene": 0,
+    }
     for r in recs:
         out["pools"] += 1
         if not MIN_POOL_AGE_H <= r["age_h"] <= MAX_POOL_AGE_H:
@@ -190,15 +200,13 @@ def gate_funnel(recs, relaunch: set[str]) -> dict[str, int]:  # noqa: ANN001
         if is_calm(r):
             continue
         out["not_calm"] += 1
-        pc, tx = r["pc"], r["tx"]["m5"]
-        if (
-            pc["m5"] > MAX_ENTRY_M5
-            or (h24_capped(r) and pc["h24"] > MAX_ENTRY_H24)
-            or pc["h1"] > MAX_ENTRY_H1
-            or tx["buys"] / max(tx["sells"], 1) > MAX_ENTRY_BUY_RATIO
-        ):
-            continue
-        out["caps"] += 1
+        # "caps": left for a genome with neither young gene; "caps_gene": left
+        # for one with both (young_h24_free and young_caps_free).
+        base = {"young_h24_free": False, "young_caps_free": False}
+        if not hard_capped(r, base):
+            out["caps"] += 1
+        if not hard_capped(r):
+            out["caps_gene"] += 1
     return out
 
 
@@ -829,6 +837,46 @@ SEEDS_V10 = [s | {"young_h24_free": True} for s in SEEDS_V9] + [
 # the age floor allows; the rest of the population keeps its own age range.
 SEEDS_V11 = [s | {"min_age_h": 2, "max_age_h": 6} for s in SEEDS_V10]
 
+# v12: 2-12 h pools skipped only by the h1 or buy-ratio cap rose about 9% in the
+# next hour in the Nov 26-28 snapshots. These take them with young_caps_free
+# (and young_h24_free, since such pools are far above their first print): one
+# set for pools up 10%+ over the hour, one for 5-minute buying pressure, each
+# with a plain 60-minute hold (what the snapshots measured) and a tighter exit.
+_V12_BASE = _V5_BASE | {
+    "family": "momentum",
+    "source": "any",
+    "min_t5_rank": 1,
+    "min_age_h": 2,
+    "max_age_h": 12,
+    "m5_min": -0.10,
+    "m5_max": 0.10,
+    "h1_max": 0.15,
+    "h6_min": -0.5,
+    "h24_min": -0.9,
+    "min_liq": MIN_LIQ_USD,
+    "young_h24_free": True,
+    "young_caps_free": True,
+}
+SEEDS_V12 = [
+    _V12_BASE
+    | {
+        "h1_min": h1_min,
+        "buy_ratio_min": br,
+        "tp": tp,
+        "sl": sl,
+        "use_trail": trail,
+        "trail_act": 0.15,
+        "trail_dist": 0.08,
+        "max_hold_min": hold,
+    }
+    for h1_min, br in ((0.10, 0.6), (-0.30, 1.15))
+    for tp, sl, trail, hold in (
+        (1.0, 0.45, False, 60),
+        (0.40, 0.20, False, 60),
+        (1.0, 0.30, True, 120),
+    )
+]
+
 # Seed sets added to a running population once each, in this order.
 INJECTED_SEEDS = {
     "v3": SEEDS_V3,
@@ -840,6 +888,7 @@ INJECTED_SEEDS = {
     "v9": SEEDS_V9,
     "v10": SEEDS_V10,
     "v11": SEEDS_V11,
+    "v12": SEEDS_V12,
 }
 
 SEEDS = [
@@ -1060,7 +1109,8 @@ class Engine:
             if ratio > MAX_ENTRY_BUY_RATIO:
                 why.append(f"bs5 {ratio:.2f}")
             if why:
-                capped.append(f"{r['symbol']} {r['age_h']:.1f}h {' '.join(why)}")
+                ok = "" if hard_capped(r) else " (gene ok)"
+                capped.append(f"{r['symbol']} {r['age_h']:.1f}h {' '.join(why)}{ok}")
         if capped:
             logger.info(f"[caps] skipping {len(capped)}: {'; '.join(capped[:8])}")
         open_by_sid = Counter(p["sid"] for p in self.positions)
@@ -1127,6 +1177,8 @@ class Engine:
                         "dex": rec["dex"],
                         "pcfix": bool(rec.get("pc_fixed")),
                         "h24free": not h24_capped(rec, s),
+                        "capfree": caps_free(rec, s)
+                        and hard_capped(rec, s | {"young_caps_free": False}),
                     },
                 }
             )
