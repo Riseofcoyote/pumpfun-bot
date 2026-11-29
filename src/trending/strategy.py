@@ -53,6 +53,12 @@ MAX_ENTRY_H1 = 0.15
 # 5-minute buys/sells over this lost 4-5% a trade in both halves of Nov 4-14,
 # in every family, across about 430 entries and 100+ tickers; 1.0-1.2 was best.
 MAX_ENTRY_BUY_RATIO = 1.2
+# Pool liquidity over half the market cap means a quarter or more of supply sits
+# in the pool, i.e. holders have sold back far below the graduation price (or the
+# mcap read is off). Such entries lost in 15 of 17 tokens (155 trades, Nov 4-29,
+# including the 78% Zhaki rug); 0.15-0.35 was the profitable band. Ignored when
+# mcap is unknown (0).
+MAX_LIQ_MCAP = 0.5
 # The h1 and buy-ratio caps were also fitted on pools older than 12 h. In the
 # Nov 26-28 snapshots, 2-12 h pools over the liquidity floor that only these caps
 # skipped were up a mean 9% (median 4%) an hour later after a 2% round trip,
@@ -240,6 +246,12 @@ def hard_capped(rec: dict, s: dict | None = None) -> bool:
     )
 
 
+def liq_heavy(rec: dict) -> bool:
+    """True when pool liquidity exceeds ``MAX_LIQ_MCAP`` of a known market cap."""
+    mcap = rec.get("mcap") or 0.0
+    return mcap > 0 and rec["liq"] > MAX_LIQ_MCAP * mcap
+
+
 def is_pump(rec: dict) -> bool:
     return rec["mint"].endswith("pump") or "pump" in rec["dex"]
 
@@ -253,6 +265,8 @@ def entry_signal(s: dict, rec: dict, prev_ranks: dict[str, int] | None) -> bool:
     if not MIN_POOL_AGE_H <= rec["age_h"] <= MAX_POOL_AGE_H:
         return False
     if rec["liq"] < max(MIN_LIQ_USD, s["min_liq"]) or rec["mcap"] > s["max_mcap"]:
+        return False
+    if liq_heavy(rec):
         return False
     if not (s["min_age_h"] <= rec["age_h"] <= s["max_age_h"]):
         return False

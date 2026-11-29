@@ -48,6 +48,7 @@ from trending.strategy import (
     exit_reason,
     h24_capped,
     hard_capped,
+    liq_heavy,
     mutate,
     random_strategy,
     repair,
@@ -181,6 +182,7 @@ def gate_funnel(recs, relaunch: set[str]) -> dict[str, int]:  # noqa: ANN001
         "pools": 0,
         "age": 0,
         "liq": 0,
+        "liq_mcap": 0,
         "fresh_ticker": 0,
         "not_calm": 0,
         "caps": 0,
@@ -194,6 +196,9 @@ def gate_funnel(recs, relaunch: set[str]) -> dict[str, int]:  # noqa: ANN001
         if r["liq"] < MIN_LIQ_USD:
             continue
         out["liq"] += 1
+        if liq_heavy(r):
+            continue
+        out["liq_mcap"] += 1
         if r["mint"] in relaunch:
             continue
         out["fresh_ticker"] += 1
