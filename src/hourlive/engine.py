@@ -56,6 +56,9 @@ WATCH_EVERY = 20
 TREND_KEYS = ("trend5m", "trend1h", "trend6h")
 # A buy that failed before any transaction was sent is retried this long into the round.
 RETRY_S = 300
+# A position with no Jupiter sell route on this many checks in a row (~20 s apart)
+# was rugged: it moves to stranded and a new round starts at once.
+RUG_NO_ROUTE_CHECKS = 12
 
 # farmlive.buy() gates real sends on its module flag; this process has its own.
 fl.ENABLED = ENABLED
@@ -256,7 +259,17 @@ class HourLive(fl.FarmLive):
                 continue
             v = self.value_sol(pos)
             if v is None:
+                pos["no_route"] = pos.get("no_route", 0) + 1
+                if pos["no_route"] >= RUG_NO_ROUTE_CHECKS:
+                    logger.warning(f"[rug] {pos['symbol']} has had no sell route for "
+                                   f"{pos['no_route']} checks; moved to stranded, starting a new round")
+                    self.log_trade({"action": "rugged", "symbol": pos["symbol"], "mint": mint,
+                                    "note": "no sell route; stranded, retried each round"})
+                    self.stranded[mint] = self.positions.pop(mint)
+                    self.round_start = 0.0
+                self.save()
                 continue
+            pos["no_route"] = 0
             pos["last_sol"] = v
             ret = v / pos["cost_sol"] - 1
             if ret >= TAKE_PROFIT or ret <= -STOP_LOSS:
@@ -302,6 +315,9 @@ class HourLive(fl.FarmLive):
         logger.warning(f"[round] top {TOP_N}: {shown}")
         if not choice:
             logger.warning("[round] none of the top 3 is up over 1 h; skipping")
+            return
+        if choice["mint"] in self.stranded:
+            logger.warning(f"[round] {choice['symbol']} is stranded (no sell route); skipping")
             return
         if ENABLED and (bal is None or bal / 1e9 < SIZE_SOL + fl.RESERVE_SOL):
             logger.warning(f"[round] balance {bal} lamports too low for {SIZE_SOL} SOL; skipping")
