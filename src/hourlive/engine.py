@@ -11,6 +11,11 @@ A TP or SL hit on DexScreener's price is confirmed with a fresh Jupiter sell
 quote before acting, so a glitched print (a 2x tick on flat liquidity) cannot
 trigger an exit. A stop with no route at all still sells.
 
+A sell whose simulation is rejected re-quotes without the DEXes on the rejected
+route, since one broken venue (ZEC's Whirlpool route, Custom 36) otherwise
+fails every retry. A position still unsold after 5 closes is kept as stranded
+and its sell retried at the start of each round.
+
 Buying stops for good once the wallet is HOURLIVE_MAX_LOSS_SOL below the
 balance it had when this strategy first started (kept in state.json); open
 positions still exit normally.
@@ -32,6 +37,7 @@ import logging.handlers
 import os
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 import farmlive.engine as fl
@@ -57,6 +63,21 @@ fl.ENABLED = ENABLED
 logger = logging.getLogger("hourlive")
 
 
+class HourChain(fl.Chain):
+    def send(self, tx_b64: str) -> str | None:
+        """farmlive's send, but a rejection logs the simulation's last program logs."""
+        doc = self.call("sendTransaction", [tx_b64, {"encoding": "base64", "skipPreflight": False,
+                                                     "preflightCommitment": "confirmed", "maxRetries": 3}])
+        if doc and "result" in doc:
+            return doc["result"]
+        err = (doc or {}).get("error") or {}
+        data = err.get("data") or {}
+        tail = [ln[:160] for ln in (data.get("logs") or [])[-8:]]
+        logger.warning(f"[send] rejected: {err.get('message') or str(doc)[:200]} "
+                       f"err {data.get('err')} logs tail {tail}")
+        return None
+
+
 def pick(snap: dict[str, dict]) -> tuple[dict | None, list[dict]]:
     """(coin to buy or None, the top-3 by 24 h volume) from a discover() snapshot."""
     trending = [r for r in snap.values() if any(k in r.get("ranks", {}) for k in TREND_KEYS)]
@@ -74,14 +95,43 @@ class HourLive(fl.FarmLive):
         self.pending: dict | None = None
         self.last_q: dict | None = None
         self.sent = False
+        self.stranded: dict[str, dict] = {}
+        self.exclude: set[str] = set()
+        self.selling = False
+        self.chain = HourChain()
 
     def quote(self, inp: str, out: str, amount: int, slippage: int) -> dict | None:
-        self.last_q = super().quote(inp, out, amount, slippage)
-        return self.last_q
+        if not self.exclude:
+            self.last_q = super().quote(inp, out, amount, slippage)
+            return self.last_q
+        skip = urllib.parse.quote(",".join(sorted(self.exclude)))
+        doc = fl.jup(f"{fl.JUP_SWAP}/quote?inputMint={inp}&outputMint={out}&amount={amount}"
+                     f"&slippageBps={slippage}&restrictIntermediateTokens=true&excludeDexes={skip}")
+        self.rate_limited = bool(doc and doc.get("_http") == 429)
+        if not doc or "outAmount" not in doc:
+            logger.warning(f"[quote] {inp[:6]}->{out[:6]} without {sorted(self.exclude)} failed: "
+                           f"{str(doc)[:200]}")
+            doc = None
+        self.last_q = doc
+        return doc
 
     def swap(self, q: dict) -> tuple[str | None, str]:
         self.sent = True
-        return super().swap(q)
+        sig, status = super().swap(q)
+        if self.selling and status == "SUBMIT_FAILED":
+            labels = {(r.get("swapInfo") or {}).get("label") for r in q.get("routePlan") or []}
+            labels.discard(None)
+            if labels - self.exclude:
+                self.exclude |= labels
+                logger.warning(f"[sell] route rejected; next quote excludes {sorted(self.exclude)}")
+        return sig, status
+
+    def sell(self, pos: dict, why: str) -> bool:
+        self.selling, self.exclude = True, set()
+        try:
+            return super().sell(pos, why)
+        finally:
+            self.selling, self.exclude = False, set()
 
     def sol_pair(self, pool: str | None, mint: str) -> bool:
         """True when DexScreener lists pool as mint/SOL, so priceNative is SOL per token."""
@@ -131,10 +181,33 @@ class HourLive(fl.FarmLive):
             self.round_start = st.get("round_start", 0.0)
             self.baseline_sol = st.get("baseline_sol")
             self.halted = st.get("halted", False)
+            self.stranded = st.get("stranded", {})
+        self.seed_stranded()
+
+    def seed_stranded(self) -> None:
+        """Re-adopt coins an older build gave up on ("recorded as lost") as stranded."""
+        path = DATA / "trades.csv"
+        if not path.exists():
+            return
+        buys: dict[str, dict] = {}
+        last: dict[str, dict] = {}
+        with path.open() as f:
+            for row in csv.DictReader(f):
+                last[row["mint"]] = row
+                if row.get("action") == "buy" and row.get("status") == "SUCCESS":
+                    buys[row["mint"]] = row
+        for mint, row in last.items():
+            if (row.get("action") == "closed" and mint in buys and mint not in self.stranded
+                    and mint not in self.positions):
+                b = buys[mint]
+                self.stranded[mint] = {"mint": mint, "symbol": b["symbol"], "tokens": int(b["tokens"]),
+                                       "cost_sol": float(b["sol"]), "t0": 0.0}
+                logger.warning(f"[stranded] re-adopted {b['symbol']} {mint}; selling it next round")
 
     def save(self) -> None:
         st = {"positions": self.positions, "round_start": self.round_start,
-              "baseline_sol": self.baseline_sol, "halted": self.halted}
+              "baseline_sol": self.baseline_sol, "halted": self.halted,
+              "stranded": self.stranded}
         tmp = DATA / "state.json.tmp"
         tmp.write_text(json.dumps(st, indent=1))
         tmp.replace(DATA / "state.json")
@@ -160,11 +233,21 @@ class HourLive(fl.FarmLive):
         else:
             pos["sell_fails"] = pos.get("sell_fails", 0) + 1
             if pos["sell_fails"] >= 5:
-                logger.warning(f"[close] {pos['symbol']} unsellable after 5 tries; recording as lost")
+                logger.warning(f"[close] {pos['symbol']} unsellable after 5 tries; "
+                               "kept as stranded, retried each round")
                 self.log_trade({"action": "closed", "symbol": pos["symbol"], "mint": mint,
-                                "note": "no sell route; recorded as lost"})
-                self.positions.pop(mint)
+                                "note": "no sell route; stranded, retried each round"})
+                self.stranded[mint] = self.positions.pop(mint)
         self.save()
+
+    def retry_stranded(self) -> None:
+        for mint, pos in list(self.stranded.items()):
+            if self.sell(pos, "stranded retry"):
+                self.stranded.pop(mint)
+                self.log_trade({"action": "recovered", "symbol": pos["symbol"], "mint": mint,
+                                "note": "stranded coin sold"})
+                logger.warning(f"[stranded] {pos['symbol']} sold")
+            self.save()
 
     def watch(self, now: float) -> None:
         for mint, pos in list(self.positions.items()):
@@ -193,6 +276,8 @@ class HourLive(fl.FarmLive):
     def new_round(self, now: float) -> None:
         self.round_start = now
         self.save()
+        if ENABLED and self.stranded:
+            self.retry_stranded()
         bal = self.chain.sol_balance(self.owner) if self.owner else None
         if bal is not None and self.baseline_sol is None:
             self.baseline_sol = bal / 1e9
@@ -228,7 +313,8 @@ class HourLive(fl.FarmLive):
         shown = "unknown" if bal is None else f"{bal / 1e9:.4f}"
         logger.warning(f"hourlive {'LIVE' if ENABLED else 'DRY RUN'} wallet {self.owner} "
                        f"balance {shown} SOL size {SIZE_SOL} max loss {MAX_LOSS_SOL} "
-                       f"baseline {self.baseline_sol} open {len(self.positions)} halted {self.halted}")
+                       f"baseline {self.baseline_sol} open {len(self.positions)} halted {self.halted} "
+                       f"stranded {[p['symbol'] for p in self.stranded.values()]}")
         if not self.positions:
             self.round_start = 0.0  # nothing open: start a round now rather than wait out the old one
         last_status = 0.0
