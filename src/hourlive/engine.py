@@ -65,6 +65,10 @@ RETRY_S = 300
 # A position with no Jupiter sell route on this many checks in a row (~20 s apart)
 # was rugged: it moves to stranded and a new round starts at once.
 RUG_NO_ROUTE_CHECKS = 12
+# Never sell for less than this share of cost: a quote that low means the pool was
+# drained (Grok AI: 0.35 SOL sold for 0.00006 a minute after buying). Selling locks
+# in ~100% loss; holding as stranded and retrying each round costs nothing more.
+SELL_FLOOR = 0.40
 # How long an unconfirmed buy is re-checked before it is written off as dropped.
 LIMBO_S = 900
 
@@ -142,6 +146,12 @@ class HourLive(fl.FarmLive):
         return sig, status
 
     def sell(self, pos: dict, why: str) -> bool:
+        ex = self.exec_value(pos)
+        if ex is not None and ex < SELL_FLOOR * pos["cost_sol"]:
+            logger.warning(f"[sell] {pos['symbol']} refused: quote {ex:.5f} SOL is under "
+                           f"{SELL_FLOOR:.0%} of cost {pos['cost_sol']}; pool looks drained, holding")
+            self.rugged.add(pos["mint"])
+            return False
         self.selling, self.exclude = True, set()
         try:
             return super().sell(pos, why)
@@ -155,6 +165,15 @@ class HourLive(fl.FarmLive):
                 and (pair.get("quoteToken") or {}).get("address") == fl.SOL_MINT)
 
     def fill_cost(self, pool: str | None, mint: str, lamports: int, out_raw: int) -> float | None:
+        """Fill cost of the buy; 1.0 (skip) when Jupiter's route avoids the chosen pool."""
+        amms = {(leg.get("swapInfo") or {}).get("ammKey") for leg in (self.last_q or {}).get("routePlan") or []}
+        if pool and amms and pool not in amms:
+            logger.warning(f"[buy] route avoids the trending pool {pool[:8]} (via {sorted(a[:8] for a in amms if a)}); "
+                           "skipping, a side pool can be drained right after we buy")
+            return 1.0
+        return self._fill_cost(pool, mint, lamports, out_raw)
+
+    def _fill_cost(self, pool: str | None, mint: str, lamports: int, out_raw: int) -> float | None:
         """Pool-price fill cost on a SOL pool, else Jupiter's own price impact.
 
         On a USDC- or USD1-quoted pool DexScreener's priceNative is not in SOL, so
