@@ -107,6 +107,8 @@ class HourLive(fl.FarmLive):
         self.last_q: dict | None = None
         self.sent = False
         self.stranded: dict[str, dict] = {}
+        # Mints that ever rugged (lost every sell route); never bought again, even once sold.
+        self.rugged: set[str] = set()
         self.exclude: set[str] = set()
         self.selling = False
         self.limbo: dict | None = None
@@ -230,9 +232,18 @@ class HourLive(fl.FarmLive):
             self.baseline_sol = st.get("baseline_sol")
             self.halted = st.get("halted", False)
             self.stranded = st.get("stranded", {})
+            self.rugged = set(st.get("rugged", []))
             self.limbo = st.get("limbo")
         self.seed_stranded()
         self.seed_limbo()
+        self.seed_rugged()
+
+    def seed_rugged(self) -> None:
+        """Rebuild the never-rebuy set from the ledger's "rugged" rows."""
+        path = DATA / "trades.csv"
+        if path.exists():
+            with path.open() as f:
+                self.rugged |= {r["mint"] for r in csv.DictReader(f) if r.get("action") == "rugged"}
 
     def seed_limbo(self) -> None:
         """Re-check the latest buy if an older build logged it UNCONFIRMED and nothing followed."""
@@ -280,7 +291,7 @@ class HourLive(fl.FarmLive):
     def save(self) -> None:
         st = {"positions": self.positions, "round_start": self.round_start,
               "baseline_sol": self.baseline_sol, "halted": self.halted,
-              "stranded": self.stranded, "limbo": getattr(self, "limbo", None)}
+              "stranded": self.stranded, "rugged": sorted(self.rugged), "limbo": getattr(self, "limbo", None)}
         tmp = DATA / "state.json.tmp"
         tmp.write_text(json.dumps(st, indent=1))
         tmp.replace(DATA / "state.json")
@@ -336,6 +347,7 @@ class HourLive(fl.FarmLive):
                     self.log_trade({"action": "rugged", "symbol": pos["symbol"], "mint": mint,
                                     "note": "no sell route; stranded, retried each round"})
                     self.stranded[mint] = self.positions.pop(mint)
+                    self.rugged.add(mint)
                     self.round_start = 0.0
                 self.save()
                 continue
@@ -399,6 +411,9 @@ class HourLive(fl.FarmLive):
             return
         if self.limbo:
             logger.warning(f"[round] {self.limbo['symbol']}'s buy is still unconfirmed; not buying")
+            return
+        if choice["mint"] in self.rugged:
+            logger.warning(f"[round] {choice['symbol']} rugged on us before; skipping")
             return
         if choice["mint"] in self.stranded:
             logger.warning(f"[round] {choice['symbol']} is stranded (no sell route); skipping")
