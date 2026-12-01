@@ -32,13 +32,19 @@ swap_size_mb = 512
   # Live trading turned off by Rock on Nov 17: sell open positions, buy nothing.
   FARMLIVE_EXIT_ONLY = "1"
   VOLBOT_DATA_DIR = "/data/trades/volbot"
+  # Hourly top-3 volume momentum, LIVE with real funds (Rock's decision, Dec 1).
+  # It replaces farmlive in [processes]; set HOURLIVE_ENABLED to "0" to stop buying.
+  HOURLIVE_DATA_DIR = "/data/trades/hourlive"
+  HOURLIVE_ENABLED = "1"
+  HOURLIVE_SIZE_SOL = "0.25"
+  HOURLIVE_MAX_LOSS_SOL = "0.5"
   PAPER_SIZE_SOL = "0.2"
 
 # Four paper-only testers (src/trending, src/devwatch, src/narrative, src/volbot); if any
 # exits, the machine restarts all of them. src/kolwatch is retired (copying KOL buys lost money). Neither spends SOL or loads the wallet. To go back to the new-coin sniper, use:
 #   app = "sh -c 'mkdir -p /data/trades /data/logs && exec uv run --no-sync pump_bot'"
 [processes]
-  app = "bash -c 'mkdir -p /data/trades/trending /data/trades/devwatch /data/trades/narrative /data/trades/volbot /data/trades/farmlive /data/logs && cd /app/src && /app/.venv/bin/python -m trending.engine & cd /app/src && /app/.venv/bin/python -m devwatch.engine & cd /app/src && /app/.venv/bin/python -m narrative.engine & cd /app/src && /app/.venv/bin/python -m volbot.engine & cd /app/src && /app/.venv/bin/python -m farmlive.engine & wait -n; exit 1'"
+  app = "bash -c 'mkdir -p /data/trades/trending /data/trades/devwatch /data/trades/narrative /data/trades/volbot /data/trades/farmlive /data/trades/hourlive /data/logs && cd /app/src && /app/.venv/bin/python -m trending.engine & cd /app/src && /app/.venv/bin/python -m devwatch.engine & cd /app/src && /app/.venv/bin/python -m narrative.engine & cd /app/src && /app/.venv/bin/python -m volbot.engine & cd /app/src && /app/.venv/bin/python -m hourlive.engine & wait -n; exit 1'"
 
 # The bot exits with code 0 if its trading process stops, and Fly's default
 # (on-failure) does not restart on code 0. Always restart instead.

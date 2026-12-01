@@ -1,0 +1,219 @@
+"""Live hourly top-3 volume momentum trader (Rock's go-live of Duet's strategy).
+
+Every 60 minutes a round starts: take GeckoTerminal's Solana trending pools
+(5 m, 1 h and 6 h lists, majors and stables excluded), keep the 3 with the
+highest 24 h volume, and buy the one with the highest positive 1 h change.
+None of the 3 up over the hour skips the round. One position at a time, a
+fixed size per trade. Take profit at +60%, stop loss at -20%, checked every
+WATCH_EVERY seconds; whatever is still open sells when the round ends.
+
+A TP or SL hit on DexScreener's price is confirmed with a fresh Jupiter sell
+quote before acting, so a glitched print (a 2x tick on flat liquidity) cannot
+trigger an exit. A stop with no route at all still sells.
+
+Buying stops for good once the wallet is HOURLIVE_MAX_LOSS_SOL below the
+balance it had when this strategy first started (kept in state.json); open
+positions still exit normally.
+
+Swaps, signing and confirmation are farmlive's (Jupiter v0 transactions, plan
+RPC). Env: HOURLIVE_DATA_DIR, HOURLIVE_ENABLED ("1" trades real funds,
+anything else logs what it would do), HOURLIVE_SIZE_SOL (default 0.25),
+HOURLIVE_MAX_LOSS_SOL (default 0.5), SOLANA_PRIVATE_KEY,
+SOLANA_NODE_RPC_ENDPOINT. The key is never logged.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import json
+import logging
+import logging.handlers
+import os
+import sys
+import time
+from pathlib import Path
+
+import farmlive.engine as fl
+from trending import feeds
+from utils.logger import install_secret_redaction
+
+DATA = Path(os.environ.get("HOURLIVE_DATA_DIR", "trades/hourlive"))
+ENABLED = os.environ.get("HOURLIVE_ENABLED") == "1"
+SIZE_SOL = float(os.environ.get("HOURLIVE_SIZE_SOL", "0.25"))
+MAX_LOSS_SOL = float(os.environ.get("HOURLIVE_MAX_LOSS_SOL", "0.5"))
+ROUND_S = 3600
+TOP_N = 3
+TAKE_PROFIT = 0.60
+STOP_LOSS = 0.20
+WATCH_EVERY = 20
+TREND_KEYS = ("trend5m", "trend1h", "trend6h")
+
+# farmlive.buy() gates real sends on its module flag; this process has its own.
+fl.ENABLED = ENABLED
+
+logger = logging.getLogger("hourlive")
+
+
+def pick(snap: dict[str, dict]) -> tuple[dict | None, list[dict]]:
+    """(coin to buy or None, the top-3 by 24 h volume) from a discover() snapshot."""
+    trending = [r for r in snap.values() if any(k in r.get("ranks", {}) for k in TREND_KEYS)]
+    top = sorted(trending, key=lambda r: -r["vol"]["h24"])[:TOP_N]
+    up = [r for r in top if r["pc"].get("h1", 0.0) > 0]
+    return (max(up, key=lambda r: r["pc"]["h1"]) if up else None), top
+
+
+class HourLive(fl.FarmLive):
+    def __init__(self, kp) -> None:  # noqa: ANN001
+        super().__init__(kp)
+        self.round_start = 0.0
+        self.baseline_sol: float | None = None
+        self.halted = False
+
+    def load(self) -> None:
+        p = DATA / "state.json"
+        if p.exists():
+            st = json.loads(p.read_text())
+            self.positions = st.get("positions", {})
+            self.round_start = st.get("round_start", 0.0)
+            self.baseline_sol = st.get("baseline_sol")
+            self.halted = st.get("halted", False)
+
+    def save(self) -> None:
+        st = {"positions": self.positions, "round_start": self.round_start,
+              "baseline_sol": self.baseline_sol, "halted": self.halted}
+        tmp = DATA / "state.json.tmp"
+        tmp.write_text(json.dumps(st, indent=1))
+        tmp.replace(DATA / "state.json")
+
+    def log_trade(self, row: dict) -> None:
+        path = DATA / "trades.csv"
+        new = not path.exists()
+        fields = ["time_utc", "action", "symbol", "mint", "sol", "tokens", "sig", "status", "note"]
+        with path.open("a", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore", restval="")
+            if new:
+                w.writeheader()
+            w.writerow({"time_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())} | row)
+
+    def exec_value(self, pos: dict) -> float | None:
+        """What selling the whole position returns now per Jupiter, in SOL; None if no route."""
+        q = self.quote(pos["mint"], fl.SOL_MINT, pos["tokens"], fl.SELL_SLIPPAGE_BPS)
+        return int(q["outAmount"]) / 1e9 if q else None
+
+    def close(self, mint: str, pos: dict, why: str) -> None:
+        if self.sell(pos, why):
+            self.positions.pop(mint)
+        else:
+            pos["sell_fails"] = pos.get("sell_fails", 0) + 1
+            if pos["sell_fails"] >= 5:
+                logger.warning(f"[close] {pos['symbol']} unsellable after 5 tries; recording as lost")
+                self.log_trade({"action": "closed", "symbol": pos["symbol"], "mint": mint,
+                                "note": "no sell route; recorded as lost"})
+                self.positions.pop(mint)
+        self.save()
+
+    def watch(self, now: float) -> None:
+        for mint, pos in list(self.positions.items()):
+            if now - pos["t0"] >= ROUND_S or now - self.round_start >= ROUND_S:
+                self.close(mint, pos, "round end")
+                continue
+            v = self.value_sol(pos)
+            if v is None:
+                continue
+            pos["last_sol"] = v
+            ret = v / pos["cost_sol"] - 1
+            if ret >= TAKE_PROFIT or ret <= -STOP_LOSS:
+                ex = self.exec_value(pos)
+                ex_ret = None if ex is None else ex / pos["cost_sol"] - 1
+                if ret >= TAKE_PROFIT and ex_ret is not None and ex_ret >= TAKE_PROFIT:
+                    self.close(mint, pos, f"take profit {ex_ret:+.1%}")
+                elif ret <= -STOP_LOSS and (ex_ret is None or ex_ret <= -STOP_LOSS):
+                    shown = "no route" if ex_ret is None else f"{ex_ret:+.1%}"
+                    self.close(mint, pos, f"stop loss {shown}")
+                else:
+                    shown = "none" if ex_ret is None else f"{ex_ret:+.1%}"
+                    logger.warning(f"[watch] {pos['symbol']} price says {ret:+.1%} but Jupiter "
+                                   f"quote says {shown}; ignoring tick")
+            self.save()
+
+    def new_round(self, now: float) -> None:
+        self.round_start = now
+        self.save()
+        bal = self.chain.sol_balance(self.owner) if self.owner else None
+        if bal is not None and self.baseline_sol is None:
+            self.baseline_sol = bal / 1e9
+            self.save()
+        if self.halted:
+            logger.warning("[round] halted by the loss limit; not buying")
+            return
+        if ENABLED and bal is not None and self.baseline_sol is not None \
+                and bal / 1e9 <= self.baseline_sol - MAX_LOSS_SOL:
+            self.halted = True
+            self.save()
+            logger.warning(f"[halt] balance {bal / 1e9:.4f} SOL is {MAX_LOSS_SOL} below the "
+                           f"start {self.baseline_sol:.4f}; no more buys")
+            return
+        snap = feeds.discover()
+        if not snap:
+            logger.warning("[round] empty trending snapshot; skipping round")
+            return
+        choice, top = pick(snap)
+        shown = ", ".join(f"{r['symbol']} vol ${r['vol']['h24'] / 1e6:.1f}M h1 {r['pc']['h1']:+.1%}"
+                          for r in top)
+        logger.warning(f"[round] top {TOP_N}: {shown}")
+        if not choice:
+            logger.warning("[round] none of the top 3 is up over 1 h; skipping")
+            return
+        if ENABLED and (bal is None or bal / 1e9 < SIZE_SOL + fl.RESERVE_SOL):
+            logger.warning(f"[round] balance {bal} lamports too low for {SIZE_SOL} SOL; skipping")
+            return
+        pos = self.buy(choice, SIZE_SOL, note=f"round h1 {choice['pc']['h1']:+.1%}")
+        if pos:
+            self.positions[choice["mint"]] = pos
+            self.save()
+
+    def run(self) -> None:
+        bal = self.chain.sol_balance(self.owner) if self.owner else None
+        shown = "unknown" if bal is None else f"{bal / 1e9:.4f}"
+        logger.warning(f"hourlive {'LIVE' if ENABLED else 'DRY RUN'} wallet {self.owner} "
+                       f"balance {shown} SOL size {SIZE_SOL} max loss {MAX_LOSS_SOL} "
+                       f"baseline {self.baseline_sol} open {len(self.positions)} halted {self.halted}")
+        last_status = 0.0
+        while True:
+            now = time.time()
+            try:
+                self.watch(now)
+                if now - self.round_start >= ROUND_S:
+                    for mint, pos in list(self.positions.items()):
+                        self.close(mint, pos, "round end")
+                    self.new_round(now)
+                if now - last_status >= 600:
+                    last_status = now
+                    logger.info(f"[status] open {len(self.positions)} halted {self.halted} "
+                                f"next round in {max(0, ROUND_S - (now - self.round_start)) / 60:.0f} min")
+            except Exception:  # noqa: BLE001
+                logger.exception("[step] failed")
+            time.sleep(WATCH_EVERY)
+
+
+def main() -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    install_secret_redaction()
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    fh = logging.handlers.RotatingFileHandler(DATA / "engine.log", maxBytes=10_000_000, backupCount=3)
+    for h in (logging.StreamHandler(sys.stdout), fh):
+        h.setFormatter(fmt)
+        root.addHandler(h)
+    kp = fl.load_keypair() if os.environ.get("SOLANA_PRIVATE_KEY") else None
+    if ENABLED and kp is None:
+        raise SystemExit("HOURLIVE_ENABLED=1 needs SOLANA_PRIVATE_KEY")
+    eng = HourLive(kp)
+    eng.load()
+    asyncio.run(asyncio.to_thread(eng.run))
+
+
+if __name__ == "__main__":
+    main()
