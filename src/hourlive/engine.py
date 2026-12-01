@@ -48,6 +48,8 @@ TAKE_PROFIT = 0.60
 STOP_LOSS = 0.20
 WATCH_EVERY = 20
 TREND_KEYS = ("trend5m", "trend1h", "trend6h")
+# A buy that failed before any transaction was sent is retried this long into the round.
+RETRY_S = 300
 
 # farmlive.buy() gates real sends on its module flag; this process has its own.
 fl.ENABLED = ENABLED
@@ -69,6 +71,39 @@ class HourLive(fl.FarmLive):
         self.round_start = 0.0
         self.baseline_sol: float | None = None
         self.halted = False
+        self.pending: dict | None = None
+        self.last_q: dict | None = None
+        self.sent = False
+
+    def quote(self, inp: str, out: str, amount: int, slippage: int) -> dict | None:
+        self.last_q = super().quote(inp, out, amount, slippage)
+        return self.last_q
+
+    def swap(self, q: dict) -> tuple[str | None, str]:
+        self.sent = True
+        return super().swap(q)
+
+    def fill_cost(self, pool: str | None, mint: str, lamports: int, out_raw: int) -> float | None:
+        """Pool-price fill cost; Jupiter's own price impact when the pool can't be priced."""
+        cost = super().fill_cost(pool, mint, lamports, out_raw)
+        if cost is None and self.last_q:
+            try:
+                cost = float(self.last_q["priceImpactPct"])
+                logger.warning(f"[buy] no pool price; using Jupiter price impact {cost:.2%}")
+            except (KeyError, TypeError, ValueError):
+                return None
+        return cost
+
+    def try_buy(self, choice: dict) -> None:
+        """Buy choice; keep it pending for a retry when nothing reached the chain."""
+        self.sent = False
+        pos = self.buy(choice, SIZE_SOL, note=f"round h1 {choice['pc']['h1']:+.1%}")
+        self.pending = None
+        if pos:
+            self.positions[choice["mint"]] = pos
+        elif not self.sent:
+            self.pending = choice
+        self.save()
 
     def load(self) -> None:
         p = DATA / "state.json"
@@ -168,10 +203,7 @@ class HourLive(fl.FarmLive):
         if ENABLED and (bal is None or bal / 1e9 < SIZE_SOL + fl.RESERVE_SOL):
             logger.warning(f"[round] balance {bal} lamports too low for {SIZE_SOL} SOL; skipping")
             return
-        pos = self.buy(choice, SIZE_SOL, note=f"round h1 {choice['pc']['h1']:+.1%}")
-        if pos:
-            self.positions[choice["mint"]] = pos
-            self.save()
+        self.try_buy(choice)
 
     def run(self) -> None:
         bal = self.chain.sol_balance(self.owner) if self.owner else None
@@ -179,6 +211,8 @@ class HourLive(fl.FarmLive):
         logger.warning(f"hourlive {'LIVE' if ENABLED else 'DRY RUN'} wallet {self.owner} "
                        f"balance {shown} SOL size {SIZE_SOL} max loss {MAX_LOSS_SOL} "
                        f"baseline {self.baseline_sol} open {len(self.positions)} halted {self.halted}")
+        if not self.positions:
+            self.round_start = 0.0  # nothing open: start a round now rather than wait out the old one
         last_status = 0.0
         while True:
             now = time.time()
@@ -187,7 +221,13 @@ class HourLive(fl.FarmLive):
                 if now - self.round_start >= ROUND_S:
                     for mint, pos in list(self.positions.items()):
                         self.close(mint, pos, "round end")
+                    self.pending = None
                     self.new_round(now)
+                elif self.pending and not self.positions and now - self.round_start < RETRY_S:
+                    self.try_buy(self.pending)
+                elif self.pending and now - self.round_start >= RETRY_S:
+                    logger.warning(f"[round] gave up buying {self.pending['symbol']} this round")
+                    self.pending = None
                 if now - last_status >= 600:
                     last_status = now
                     logger.info(f"[status] open {len(self.positions)} halted {self.halted} "
