@@ -83,16 +83,34 @@ class HourLive(fl.FarmLive):
         self.sent = True
         return super().swap(q)
 
+    def sol_pair(self, pool: str | None, mint: str) -> bool:
+        """True when DexScreener lists pool as mint/SOL, so priceNative is SOL per token."""
+        pair = self.pool_pair(pool) or {}
+        return ((pair.get("baseToken") or {}).get("address") == mint
+                and (pair.get("quoteToken") or {}).get("address") == fl.SOL_MINT)
+
     def fill_cost(self, pool: str | None, mint: str, lamports: int, out_raw: int) -> float | None:
-        """Pool-price fill cost; Jupiter's own price impact when the pool can't be priced."""
-        cost = super().fill_cost(pool, mint, lamports, out_raw)
+        """Pool-price fill cost on a SOL pool, else Jupiter's own price impact.
+
+        On a USDC- or USD1-quoted pool DexScreener's priceNative is not in SOL, so
+        the pool check read FIGHT's fill as a 100% loss and skipped the round.
+        """
+        cost = super().fill_cost(pool, mint, lamports, out_raw) if self.sol_pair(pool, mint) else None
         if cost is None and self.last_q:
             try:
                 cost = float(self.last_q["priceImpactPct"])
-                logger.warning(f"[buy] no pool price; using Jupiter price impact {cost:.2%}")
+                logger.warning(f"[buy] no SOL pool price; using Jupiter price impact {cost:.2%}")
             except (KeyError, TypeError, ValueError):
                 return None
         return cost
+
+    def value_sol(self, pos: dict) -> float | None:
+        """What selling the whole position returns now per Jupiter, in SOL; None if unknown.
+
+        farmlive's DexScreener valuation assumes a SOL-quoted pool; top-volume
+        coins often trade against USDC, where it would read many times too high.
+        """
+        return self.exec_value(pos)
 
     def try_buy(self, choice: dict) -> None:
         """Buy choice; keep it pending for a retry when nothing reached the chain."""
