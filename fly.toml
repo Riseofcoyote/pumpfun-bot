@@ -36,7 +36,7 @@ swap_size_mb = 512
   # It replaces farmlive in [processes]; set HOURLIVE_ENABLED to "0" to stop buying.
   HOURLIVE_DATA_DIR = "/data/trades/hourlive"
   HOURLIVE_ENABLED = "1"
-  HOURLIVE_SIZE_SOL = "0.25"
+  HOURLIVE_SIZE_SOL = "0.35"
   HOURLIVE_MAX_LOSS_SOL = "0.5"
   PAPER_SIZE_SOL = "0.2"
 
