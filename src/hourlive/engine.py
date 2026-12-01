@@ -291,7 +291,18 @@ class HourLive(fl.FarmLive):
         self.save()
         if ENABLED and self.stranded:
             self.retry_stranded()
-        bal = self.chain.sol_balance(self.owner) if self.owner else None
+        bal = None
+        for _ in range(5):
+            bal = self.chain.sol_balance(self.owner) if self.owner else None
+            if bal is not None or not self.owner:
+                break
+            time.sleep(3)
+        if bal is None and ENABLED:
+            # One failed balance read must not cost the whole hour: retry the round in a minute.
+            logger.warning("[round] wallet balance unreadable; retrying the round in 1 min")
+            self.round_start = now - ROUND_S + 60
+            self.save()
+            return
         if bal is not None and self.baseline_sol is None:
             self.baseline_sol = bal / 1e9
             self.save()
