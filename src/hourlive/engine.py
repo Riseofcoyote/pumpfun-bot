@@ -16,6 +16,11 @@ route, since one broken venue (ZEC's Whirlpool route, Custom 36) otherwise
 fails every retry. A position still unsold after 5 closes is kept as stranded
 and its sell retried at the start of each round.
 
+A buy sent but not confirmed within farmlive's minute is kept as "limbo": its
+signature and token balance are re-checked every step for LIMBO_S, and the
+tokens are adopted as the round's position if they arrive, so a late landing
+is never left held with no exit. No new buy starts while one is in limbo.
+
 Buying stops for good once the wallet is HOURLIVE_MAX_LOSS_SOL below the
 balance it had when this strategy first started (kept in state.json); open
 positions still exit normally.
@@ -30,6 +35,7 @@ SOLANA_NODE_RPC_ENDPOINT. The key is never logged.
 from __future__ import annotations
 
 import asyncio
+import calendar
 import csv
 import json
 import logging
@@ -59,6 +65,8 @@ RETRY_S = 300
 # A position with no Jupiter sell route on this many checks in a row (~20 s apart)
 # was rugged: it moves to stranded and a new round starts at once.
 RUG_NO_ROUTE_CHECKS = 12
+# How long an unconfirmed buy is re-checked before it is written off as dropped.
+LIMBO_S = 900
 
 # farmlive.buy() gates real sends on its module flag; this process has its own.
 fl.ENABLED = ENABLED
@@ -101,6 +109,7 @@ class HourLive(fl.FarmLive):
         self.stranded: dict[str, dict] = {}
         self.exclude: set[str] = set()
         self.selling = False
+        self.limbo: dict | None = None
         self.chain = HourChain()
 
     def quote(self, inp: str, out: str, amount: int, slippage: int) -> dict | None:
@@ -121,6 +130,7 @@ class HourLive(fl.FarmLive):
     def swap(self, q: dict) -> tuple[str | None, str]:
         self.sent = True
         sig, status = super().swap(q)
+        self.last_swap = (sig, status)
         if self.selling and status == "SUBMIT_FAILED":
             labels = {(r.get("swapInfo") or {}).get("label") for r in q.get("routePlan") or []}
             labels.discard(None)
@@ -167,14 +177,49 @@ class HourLive(fl.FarmLive):
 
     def try_buy(self, choice: dict) -> None:
         """Buy choice; keep it pending for a retry when nothing reached the chain."""
-        self.sent = False
+        self.sent, self.last_swap = False, (None, "")
+        before = self.chain.token_balance(self.owner, choice["mint"]) if ENABLED else 0
         pos = self.buy(choice, SIZE_SOL, note=f"round h1 {choice['pc']['h1']:+.1%}")
         self.pending = None
+        sig, status = self.last_swap
         if pos:
             self.positions[choice["mint"]] = pos
         elif not self.sent:
             self.pending = choice
+        elif sig and status == "UNCONFIRMED":
+            self.limbo = {"mint": choice["mint"], "symbol": choice["symbol"], "pool": choice.get("pool"),
+                          "sig": sig, "before": before or 0, "sol": SIZE_SOL, "t": time.time(),
+                          "age0_h": choice.get("age_h"), "liq0": choice.get("liq")}
+            logger.warning(f"[limbo] {choice['symbol']} buy unconfirmed; re-checking it for "
+                           f"{LIMBO_S // 60} min and adopting the tokens if they land")
         self.save()
+
+    def check_limbo(self, now: float) -> None:
+        """Adopt an unconfirmed buy's tokens once they show up; drop it if it reverted or expired."""
+        lb = self.limbo
+        if not lb:
+            return
+        held = self.chain.token_balance(self.owner, lb["mint"])
+        got = None if held is None else held - lb["before"]
+        if got is not None and got > 0:
+            self.limbo = None
+            pos = {"mint": lb["mint"], "symbol": lb["symbol"], "pool": lb.get("pool"), "tokens": got,
+                   "cost_sol": lb["sol"], "t0": lb["t"], "age0_h": lb.get("age0_h"),
+                   "liq0": lb.get("liq0"), "peak_sol": lb["sol"], "last_sol": lb["sol"], "fails": 0}
+            self.positions[lb["mint"]] = pos
+            self.log_trade({"action": "adopted", "symbol": lb["symbol"], "mint": lb["mint"],
+                            "sol": lb["sol"], "tokens": got, "sig": lb["sig"], "status": "LANDED",
+                            "note": "unconfirmed buy landed late; now the round's position"})
+            logger.warning(f"[limbo] {lb['symbol']} buy landed late: {got} units adopted as the position")
+            self.save()
+            return
+        status = self.chain.status(lb["sig"])
+        if status == "REVERTED" or (got == 0 and now - lb["t"] >= LIMBO_S):
+            logger.warning(f"[limbo] {lb['symbol']} buy {status.lower()}, no tokens arrived; dropped")
+            self.log_trade({"action": "dropped", "symbol": lb["symbol"], "mint": lb["mint"],
+                            "sig": lb["sig"], "status": status, "note": "unconfirmed buy never landed"})
+            self.limbo = None
+            self.save()
 
     def load(self) -> None:
         p = DATA / "state.json"
@@ -185,7 +230,32 @@ class HourLive(fl.FarmLive):
             self.baseline_sol = st.get("baseline_sol")
             self.halted = st.get("halted", False)
             self.stranded = st.get("stranded", {})
+            self.limbo = st.get("limbo")
         self.seed_stranded()
+        self.seed_limbo()
+
+    def seed_limbo(self) -> None:
+        """Re-check the latest buy if an older build logged it UNCONFIRMED and nothing followed."""
+        path = DATA / "trades.csv"
+        if self.limbo or not path.exists():
+            return
+        with path.open() as f:
+            rows = list(csv.DictReader(f))
+        if not rows:
+            return
+        b = rows[-1]
+        if (b.get("action") != "buy" or b.get("status") != "UNCONFIRMED" or not b.get("sig")
+                or b["mint"] in self.positions or b["mint"] in self.stranded):
+            return
+        try:
+            t = calendar.timegm(time.strptime(b["time_utc"], "%Y-%m-%dT%H:%M:%SZ"))
+            sol = float(b["sol"])
+        except (KeyError, ValueError):
+            return
+        # The buy logged its token delta as 0, so any balance now came from it.
+        self.limbo = {"mint": b["mint"], "symbol": b["symbol"], "pool": None, "sig": b["sig"],
+                      "before": 0, "sol": sol, "t": t, "age0_h": None, "liq0": None}
+        logger.warning(f"[limbo] re-checking {b['symbol']}'s unconfirmed buy {b['sig'][:12]}")
 
     def seed_stranded(self) -> None:
         """Re-adopt coins an older build gave up on ("recorded as lost") as stranded."""
@@ -210,7 +280,7 @@ class HourLive(fl.FarmLive):
     def save(self) -> None:
         st = {"positions": self.positions, "round_start": self.round_start,
               "baseline_sol": self.baseline_sol, "halted": self.halted,
-              "stranded": self.stranded}
+              "stranded": self.stranded, "limbo": getattr(self, "limbo", None)}
         tmp = DATA / "state.json.tmp"
         tmp.write_text(json.dumps(st, indent=1))
         tmp.replace(DATA / "state.json")
@@ -327,6 +397,9 @@ class HourLive(fl.FarmLive):
         if not choice:
             logger.warning("[round] none of the top 3 is up over 1 h; skipping")
             return
+        if self.limbo:
+            logger.warning(f"[round] {self.limbo['symbol']}'s buy is still unconfirmed; not buying")
+            return
         if choice["mint"] in self.stranded:
             logger.warning(f"[round] {choice['symbol']} is stranded (no sell route); skipping")
             return
@@ -341,13 +414,18 @@ class HourLive(fl.FarmLive):
         logger.warning(f"hourlive {'LIVE' if ENABLED else 'DRY RUN'} wallet {self.owner} "
                        f"balance {shown} SOL size {SIZE_SOL} max loss {MAX_LOSS_SOL} "
                        f"baseline {self.baseline_sol} open {len(self.positions)} halted {self.halted} "
-                       f"stranded {[p['symbol'] for p in self.stranded.values()]}")
+                       f"stranded {[p['symbol'] for p in self.stranded.values()]} "
+                       f"limbo {self.limbo['symbol'] if self.limbo else None}")
+        if ENABLED:
+            self.check_limbo(time.time())
         if not self.positions:
             self.round_start = 0.0  # nothing open: start a round now rather than wait out the old one
         last_status = 0.0
         while True:
             now = time.time()
             try:
+                if ENABLED:
+                    self.check_limbo(now)
                 self.watch(now)
                 if now - self.round_start >= ROUND_S:
                     for mint, pos in list(self.positions.items()):
