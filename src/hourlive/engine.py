@@ -28,6 +28,13 @@ signature and token balance are re-checked every step for LIMBO_S, and the
 tokens are adopted as the round's position if they arrive, so a late landing
 is never left held with no exit. No new buy starts while one is in limbo.
 
+A rug (no sell route for RUG_NO_ROUTE_CHECKS checks, or a sell quote under
+SELL_FLOOR of cost) pauses buying at once, Rock's rule: a loss is fine, a rug
+is not. It logs "[rug-pause]" lines setting what the coin looked like when it was
+bought (its Jupiter record, pool, round) beside what it looks like now, and
+appends both to rugs.jsonl. Buying resumes only once HOURLIVE_RESUME_AFTER_RUG
+names that coin's mint; the open position and stranded coins still exit.
+
 Buying stops for good once the wallet is HOURLIVE_MAX_LOSS_SOL below the
 balance it had when this strategy first started (kept in state.json); open
 positions still exit normally.
@@ -80,6 +87,8 @@ RUG_NO_ROUTE_CHECKS = 12
 SELL_FLOOR = 0.40
 # How long an unconfirmed buy is re-checked before it is written off as dropped.
 LIMBO_S = 900
+# Set to the rugged coin's mint to lift the pause that rug set.
+RESUME_AFTER_RUG = os.environ.get("HOURLIVE_RESUME_AFTER_RUG", "").strip()
 # verify_token thresholds; see the module docstring.
 MIN_TOKEN_AGE_H = 24.0
 MIN_ORGANIC_SCORE = 50.0
@@ -180,6 +189,11 @@ class HourLive(fl.FarmLive):
         self.selling = False
         self.limbo: dict | None = None
         self.paper_pnl = 0.0
+        # Set by a rug; no buys until Rock lifts it (see RESUME_AFTER_RUG).
+        self.rug_pause: dict | None = None
+        # mint -> the Jupiter record and extensions verify_token judged, kept for the buy's record.
+        self.seen: dict[str, dict] = {}
+        self.round_top: list[dict] = []
         self.chain = HourChain()
 
     def jup_token(self, mint: str) -> dict | None:
@@ -205,7 +219,9 @@ class HourLive(fl.FarmLive):
     def verify_token(self, r: dict) -> bool:
         """True when r's mint passes token_reasons; logs why when it does not."""
         exts = self.extensions(r["mint"])
-        reasons = token_reasons(self.jup_token(r["mint"]), exts or [], time.time())
+        tok = self.jup_token(r["mint"])
+        self.seen[r["mint"]] = {"jup": tok, "extensions": exts}
+        reasons = token_reasons(tok, exts or [], time.time())
         if exts is None:
             reasons.append("mint account unreadable")
         if reasons:
@@ -263,12 +279,69 @@ class HourLive(fl.FarmLive):
                 "cost_sol": size_sol, "t0": time.time(), "age0_h": r.get("age_h"), "liq0": r.get("liq"),
                 "peak_sol": size_sol, "last_sol": size_sol, "fails": 0}
 
+    @staticmethod
+    def token_view(tok: dict | None, now: float) -> dict:
+        """The Jupiter fields a rug analysis compares, from a tokens/v2 record."""
+        tok = tok or {}
+        audit = tok.get("audit") or {}
+        try:
+            age_h = round((now - calendar.timegm(time.strptime(tok["createdAt"][:19],
+                                                               "%Y-%m-%dT%H:%M:%S"))) / 3600, 1)
+        except (KeyError, TypeError, ValueError):
+            age_h = None
+        st = tok.get("stats1h") or {}
+        return {"age_h": age_h, "verified": tok.get("isVerified"), "organic": tok.get("organicScore"),
+                "sus": audit.get("isSus"), "top_pct": audit.get("topHoldersPercentage"),
+                "dev_pct": audit.get("devBalancePercentage"), "dev_mints": audit.get("devMints"),
+                "holders": tok.get("holderCount"), "liq_usd": tok.get("liquidity"), "mcap": tok.get("mcap"),
+                "launchpad": tok.get("launchpad"), "h1_change": st.get("priceChange"),
+                "h1_liq_change": st.get("liquidityChange"), "h1_organic_buyers": st.get("numOrganicBuyers")}
+
+    def record_buy(self, choice: dict, pos: dict) -> None:
+        """Keep what the buy was decided on: in the position, and in decisions.jsonl."""
+        seen = self.seen.get(choice["mint"]) or {}
+        now = time.time()
+        rec = {"time_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+               "symbol": choice["symbol"], "mint": choice["mint"], "pool": choice.get("pool"),
+               "dex": choice.get("dex"), "pool_age_h": round(choice.get("age_h") or 0, 1),
+               "pool_liq_usd": choice.get("liq"), "vol24_usd": choice["vol"]["h24"],
+               "h1": choice["pc"].get("h1"), "ranks": choice.get("ranks"),
+               "top": [r["symbol"] for r in self.round_top],
+               "jup": self.token_view(seen.get("jup"), now), "extensions": seen.get("extensions")}
+        pos["decision"] = rec
+        with (DATA / "decisions.jsonl").open("a") as f:
+            f.write(json.dumps(rec) + "\n")
+        logger.warning(f"[decision] {rec['symbol']}: {json.dumps(rec)[:600]}")
+
+    def pause_for_rug(self, pos: dict, how: str) -> None:
+        """Stop all buying after a rug and log the buy-time view beside the current one."""
+        mint = pos["mint"]
+        self.rugged.add(mint)
+        if self.rug_pause:
+            return
+        now = time.time()
+        pair = self.pool_pair(pos.get("pool")) or {}
+        after = {"jup": self.token_view(self.jup_token(mint), now),
+                 "pool_liq_usd": (pair.get("liquidity") or {}).get("usd"),
+                 "pool_h1_change": (pair.get("priceChange") or {}).get("h1"),
+                 "held_min": round((now - pos.get("t0", now)) / 60, 1)}
+        self.rug_pause = {"mint": mint, "symbol": pos["symbol"], "how": how,
+                          "time_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
+                          "cost_sol": pos["cost_sol"], "before": pos.get("decision"), "after": after}
+        with (DATA / "rugs.jsonl").open("a") as f:
+            f.write(json.dumps(self.rug_pause) + "\n")
+        logger.warning(f"[rug-pause] {pos['symbol']} {mint} rugged ({how}); buying PAUSED until Rock "
+                       f"sets HOURLIVE_RESUME_AFTER_RUG={mint}")
+        logger.warning(f"[rug-pause] at buy: {json.dumps(pos.get('decision'))[:620]}")
+        logger.warning(f"[rug-pause] now: {json.dumps(after)[:620]}")
+        self.save()
+
     def sell(self, pos: dict, why: str) -> bool:
         ex = self.exec_value(pos)
         if ex is not None and ex < SELL_FLOOR * pos["cost_sol"]:
             logger.warning(f"[sell] {pos['symbol']} refused: quote {ex:.5f} SOL is under "
                            f"{SELL_FLOOR:.0%} of cost {pos['cost_sol']}; pool looks drained, holding")
-            self.rugged.add(pos["mint"])
+            self.pause_for_rug(pos, f"sell quote {ex:.5f} SOL under {SELL_FLOOR:.0%} of cost")
             return False
         if not ENABLED:
             if ex is None:
@@ -335,6 +408,7 @@ class HourLive(fl.FarmLive):
         sig, status = self.last_swap
         if pos:
             self.positions[choice["mint"]] = pos
+            self.record_buy(choice, pos)
         elif not self.sent:
             self.pending = choice
         elif sig and status == "UNCONFIRMED":
@@ -384,6 +458,10 @@ class HourLive(fl.FarmLive):
             self.rugged = set(st.get("rugged", []))
             self.limbo = st.get("limbo")
             self.paper_pnl = st.get("paper_pnl", 0.0)
+            self.rug_pause = st.get("rug_pause")
+        if self.rug_pause and RESUME_AFTER_RUG and RESUME_AFTER_RUG == self.rug_pause["mint"]:
+            logger.warning(f"[rug-pause] lifted by Rock after {self.rug_pause['symbol']}; buying resumes")
+            self.rug_pause = None
         self.seed_stranded()
         self.seed_limbo()
         self.seed_rugged()
@@ -442,7 +520,7 @@ class HourLive(fl.FarmLive):
         st = {"positions": self.positions, "round_start": self.round_start,
               "baseline_sol": self.baseline_sol, "halted": self.halted,
               "stranded": self.stranded, "rugged": sorted(self.rugged), "limbo": getattr(self, "limbo", None),
-              "paper_pnl": self.paper_pnl}
+              "paper_pnl": self.paper_pnl, "rug_pause": self.rug_pause}
         tmp = DATA / "state.json.tmp"
         tmp.write_text(json.dumps(st, indent=1))
         tmp.replace(DATA / "state.json")
@@ -498,7 +576,7 @@ class HourLive(fl.FarmLive):
                     self.log_trade({"action": "rugged", "symbol": pos["symbol"], "mint": mint,
                                     "note": "no sell route; stranded, retried each round"})
                     self.stranded[mint] = self.positions.pop(mint)
-                    self.rugged.add(mint)
+                    self.pause_for_rug(pos, f"no sell route for {pos['no_route']} checks")
                     self.round_start = 0.0
                 self.save()
                 continue
@@ -542,6 +620,10 @@ class HourLive(fl.FarmLive):
         if self.halted:
             logger.warning("[round] halted by the loss limit; not buying")
             return
+        if self.rug_pause:
+            logger.warning(f"[round] paused since {self.rug_pause['symbol']} rugged at "
+                           f"{self.rug_pause['time_utc']}; not buying until Rock lifts it")
+            return
         if not ENABLED and self.paper_pnl <= -MAX_LOSS_SOL:
             logger.warning(f"[paper] total {self.paper_pnl:+.4f} SOL is past the {MAX_LOSS_SOL} SOL loss "
                            "limit; live would have halted, paper keeps trading")
@@ -556,7 +638,9 @@ class HourLive(fl.FarmLive):
         if not snap:
             logger.warning("[round] empty trending snapshot; skipping round")
             return
+        self.seen = {}
         choice, top = pick(snap, self.verify_token)
+        self.round_top = top
         shown = ", ".join(f"{r['symbol']} vol ${r['vol']['h24'] / 1e6:.1f}M h1 {r['pc']['h1']:+.1%}"
                           for r in top)
         logger.warning(f"[round] top {TOP_N}: {shown}")
@@ -584,7 +668,8 @@ class HourLive(fl.FarmLive):
                        f"balance {shown} SOL size {SIZE_SOL} max loss {MAX_LOSS_SOL} "
                        f"baseline {self.baseline_sol} open {len(self.positions)} halted {self.halted} "
                        f"stranded {[p['symbol'] for p in self.stranded.values()]} "
-                       f"limbo {self.limbo['symbol'] if self.limbo else None}")
+                       f"limbo {self.limbo['symbol'] if self.limbo else None} "
+                       f"rug pause {self.rug_pause['symbol'] if self.rug_pause else None}")
         if ENABLED:
             self.check_limbo(time.time())
         if not self.positions:
@@ -609,6 +694,7 @@ class HourLive(fl.FarmLive):
                 if now - last_status >= 600:
                     last_status = now
                     logger.info(f"[status] open {len(self.positions)} halted {self.halted} "
+                                f"{'rug-paused ' if self.rug_pause else ''}"
                                 f"{'' if ENABLED else f'paper total {self.paper_pnl:+.4f} SOL '}"
                                 f"next round in {max(0, ROUND_S - (now - self.round_start)) / 60:.0f} min")
             except Exception:  # noqa: BLE001
