@@ -180,6 +180,7 @@ class HourLive(fl.FarmLive):
         self.baseline_sol: float | None = None
         self.halted = False
         self.pending: dict | None = None
+        self.picked_at = 0.0  # when the round's pick was made; the retry window runs from here
         self.last_q: dict | None = None
         self.sent = False
         self.stranded: dict[str, dict] = {}
@@ -659,6 +660,7 @@ class HourLive(fl.FarmLive):
         if ENABLED and (bal is None or bal / 1e9 < SIZE_SOL + fl.RESERVE_SOL):
             logger.warning(f"[round] balance {bal} lamports too low for {SIZE_SOL} SOL; skipping")
             return
+        self.picked_at = time.time()
         self.try_buy(choice)
 
     def run(self) -> None:
@@ -686,9 +688,9 @@ class HourLive(fl.FarmLive):
                         self.close(mint, pos, "round end")
                     self.pending = None
                     self.new_round(now)
-                elif self.pending and not self.positions and now - self.round_start < RETRY_S:
+                elif self.pending and not self.positions and now - max(self.round_start, self.picked_at) < RETRY_S:
                     self.try_buy(self.pending)
-                elif self.pending and now - self.round_start >= RETRY_S:
+                elif self.pending and now - max(self.round_start, self.picked_at) >= RETRY_S:
                     logger.warning(f"[round] gave up buying {self.pending['symbol']} this round")
                     self.pending = None
                 if now - last_status >= 600:
