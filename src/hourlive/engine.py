@@ -180,6 +180,7 @@ class HourLive(fl.FarmLive):
         self.baseline_sol: float | None = None
         self.halted = False
         self.pending: dict | None = None
+        self.jup_error: int | str | None = None
         self.picked_at = 0.0  # when the round's pick was made; the retry window runs from here
         self.last_q: dict | None = None
         self.sent = False
@@ -198,14 +199,20 @@ class HourLive(fl.FarmLive):
         self.chain = HourChain()
 
     def jup_token(self, mint: str) -> dict | None:
-        """The mint's Jupiter tokens/v2 record, or None if Jupiter has none or cannot be read."""
-        for wait in (0, 2, 5):
+        """The mint's Jupiter tokens/v2 record, or None if Jupiter has none or cannot be read.
+
+        A failed read (429, 5xx, timeout) is retried and, if it never succeeds, left
+        in self.jup_error so the rejection says "unreadable" rather than "no record".
+        """
+        self.jup_error = None
+        for wait in (0, 2, 5, 10):
             time.sleep(wait)
             doc = fl.http(f"{JUP_TOKENS}?query={mint}")
             if isinstance(doc, list):
+                self.jup_error = None
                 return next((t for t in doc if t.get("id") == mint), None)
-            if not (isinstance(doc, dict) and doc.get("_http") == 429):
-                break
+            err = doc if isinstance(doc, dict) else {}
+            self.jup_error = err.get("_http") or err.get("_error") or "bad response"
         return None
 
     def extensions(self, mint: str) -> list[str] | None:
@@ -223,6 +230,8 @@ class HourLive(fl.FarmLive):
         tok = self.jup_token(r["mint"])
         self.seen[r["mint"]] = {"jup": tok, "extensions": exts}
         reasons = token_reasons(tok, exts or [], time.time())
+        if tok is None and self.jup_error is not None:
+            reasons = [f"Jupiter record unreadable ({self.jup_error})"]
         if exts is None:
             reasons.append("mint account unreadable")
         if reasons:
