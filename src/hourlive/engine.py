@@ -216,8 +216,17 @@ class HourLive(fl.FarmLive):
         return None
 
     def extensions(self, mint: str) -> list[str] | None:
-        """The mint's Token-2022 extension names ([] for SPL Token); None if unreadable."""
-        doc = self.chain.call("getAccountInfo", [mint, {"encoding": "jsonParsed"}])
+        """The mint's Token-2022 extension names ([] for SPL Token); None if unreadable.
+
+        A failed RPC read (no "result") is retried like jup_token, so a transient
+        error does not reject a coin as "mint account unreadable".
+        """
+        doc = None
+        for wait in (0, 2, 5, 10):
+            time.sleep(wait)
+            doc = self.chain.call("getAccountInfo", [mint, {"encoding": "jsonParsed"}])
+            if doc and "result" in doc:
+                break
         try:
             info = doc["result"]["value"]["data"]["parsed"]["info"]
         except (KeyError, TypeError):
