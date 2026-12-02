@@ -67,6 +67,9 @@ MAX_LIQ_MCAP = 0.5
 # skips both caps, and the top of its own h1 band, on pools younger than
 # H24_CAP_MIN_AGE_H; the m5 cap still applies. Entries it took only because of
 # the gene carry ctx.capfree: split them out before trusting them.
+# The gene never lifts h1 past this: entries more than 50% up on the hour lost in
+# 11 of 13 tokens (about -28% a trade, including the CAT rug and Warren at +217%).
+MAX_ENTRY_H1_FREE = 0.5
 
 # name -> (low, high, kind). kind "f" float, "i" int, "log" float sampled in log space.
 RANGES: dict[str, tuple[float, float, str]] = {
@@ -242,6 +245,7 @@ def hard_capped(rec: dict, s: dict | None = None) -> bool:
     return (
         pc["m5"] > MAX_ENTRY_M5
         or (h24_capped(rec, s) and pc["h24"] > MAX_ENTRY_H24)
+        or pc["h1"] > MAX_ENTRY_H1_FREE
         or (not free and (pc["h1"] > MAX_ENTRY_H1 or ratio > MAX_ENTRY_BUY_RATIO))
     )
 
