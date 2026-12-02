@@ -2,7 +2,14 @@
 
 Every 60 minutes a round starts: take GeckoTerminal's Solana trending pools
 (5 m, 1 h and 6 h lists, majors and stables excluded), keep the 3 with the
-highest 24 h volume, and buy the one with the highest positive 1 h change.
+highest 24 h volume that pass verify_token, and buy the one with the highest
+positive 1 h change.
+
+verify_token checks the mint itself before it can rank. The coins that rugged
+us (FIGHT, MOTES, Grok AI, ONE, BUFFETTCOI) were one farm: 2-3.5 h old, wash-traded
+into the top volume list, Jupiter organic score 0 and audit isSus, dev holding
+~94%; the coins that traded cleanly (ZEC, CLAUDIA) were months old, Jupiter
+verified, organic score 91-95. A failed lookup rejects the coin.
 None of the 3 up over the hour skips the round. One position at a time, a
 fixed size per trade. Take profit at +60%, stop loss at -20%, checked every
 WATCH_EVERY seconds; whatever is still open sells when the round ends.
@@ -27,7 +34,9 @@ positions still exit normally.
 
 Swaps, signing and confirmation are farmlive's (Jupiter v0 transactions, plan
 RPC). Env: HOURLIVE_DATA_DIR, HOURLIVE_ENABLED ("1" trades real funds,
-anything else logs what it would do), HOURLIVE_SIZE_SOL (default 0.25),
+anything else paper-trades: buys and sells are filled at Jupiter's quote, the
+wallet and key are never touched, and P&L is logged as "[paper]"),
+HOURLIVE_SIZE_SOL (default 0.25),
 HOURLIVE_MAX_LOSS_SOL (default 0.5), SOLANA_PRIVATE_KEY,
 SOLANA_NODE_RPC_ENDPOINT. The key is never logged.
 """
@@ -71,6 +80,16 @@ RUG_NO_ROUTE_CHECKS = 12
 SELL_FLOOR = 0.40
 # How long an unconfirmed buy is re-checked before it is written off as dropped.
 LIMBO_S = 900
+# verify_token thresholds; see the module docstring.
+MIN_TOKEN_AGE_H = 24.0
+MIN_ORGANIC_SCORE = 50.0
+MAX_TOP_HOLDERS_PCT = 50.0
+# Token-2022 extensions that let the issuer take, block or tax our tokens.
+BAD_EXTENSIONS = {"permanentDelegate", "transferHook", "transferFeeConfig", "nonTransferable",
+                  "pausableConfig"}
+# Candidates looked up per round at most, so a list full of rejects cannot stall it.
+MAX_VERIFY = 15
+JUP_TOKENS = "https://lite-api.jup.ag/tokens/v2/search"
 
 # farmlive.buy() gates real sends on its module flag; this process has its own.
 fl.ENABLED = ENABLED
@@ -93,10 +112,54 @@ class HourChain(fl.Chain):
         return None
 
 
-def pick(snap: dict[str, dict]) -> tuple[dict | None, list[dict]]:
-    """(coin to buy or None, the top-3 by 24 h volume) from a discover() snapshot."""
+def token_reasons(tok: dict | None, extensions: list[str], now: float) -> list[str]:
+    """Why a mint fails verification; empty means it passes.
+
+    tok is the mint's Jupiter tokens/v2 record (None when Jupiter has none or the
+    lookup failed); extensions are its Token-2022 extension names.
+    """
+    if not tok:
+        return ["no Jupiter token record"]
+    out = []
+    audit = tok.get("audit") or {}
+    verified = bool(tok.get("isVerified"))
+    if audit.get("isSus"):
+        out.append("Jupiter flags it suspicious")
+    if not audit.get("freezeAuthorityDisabled"):
+        out.append("freeze authority enabled")
+    if not audit.get("mintAuthorityDisabled") and not verified:
+        out.append("mint authority enabled")
+    try:
+        created = calendar.timegm(time.strptime(tok["createdAt"][:19], "%Y-%m-%dT%H:%M:%S"))
+        age_h = (now - created) / 3600
+    except (KeyError, TypeError, ValueError):
+        age_h = None
+    if age_h is None or age_h < MIN_TOKEN_AGE_H:
+        out.append(f"token age {'unknown' if age_h is None else f'{age_h:.1f} h'} < {MIN_TOKEN_AGE_H:.0f} h")
+    organic = tok.get("organicScore")
+    if not isinstance(organic, (int, float)) or organic < MIN_ORGANIC_SCORE:
+        out.append(f"organic score {organic} < {MIN_ORGANIC_SCORE:.0f}")
+    top = audit.get("topHoldersPercentage")
+    if isinstance(top, (int, float)) and top > MAX_TOP_HOLDERS_PCT:
+        out.append(f"top holders {top:.0f}% > {MAX_TOP_HOLDERS_PCT:.0f}%")
+    bad = sorted(BAD_EXTENSIONS & set(extensions))
+    if bad:
+        out.append(f"Token-2022 extensions {bad}")
+    return out
+
+
+def pick(snap: dict[str, dict], ok=lambda r: True) -> tuple[dict | None, list[dict]]:  # noqa: ANN001
+    """(coin to buy or None, the top-3 by 24 h volume) from a discover() snapshot.
+
+    ok(record) decides whether a coin may rank; at most MAX_VERIFY are asked.
+    """
     trending = [r for r in snap.values() if any(k in r.get("ranks", {}) for k in TREND_KEYS)]
-    top = sorted(trending, key=lambda r: -r["vol"]["h24"])[:TOP_N]
+    top: list[dict] = []
+    for r in sorted(trending, key=lambda r: -r["vol"]["h24"])[:MAX_VERIFY]:
+        if ok(r):
+            top.append(r)
+            if len(top) == TOP_N:
+                break
     up = [r for r in top if r["pc"].get("h1", 0.0) > 0]
     return (max(up, key=lambda r: r["pc"]["h1"]) if up else None), top
 
@@ -116,7 +179,38 @@ class HourLive(fl.FarmLive):
         self.exclude: set[str] = set()
         self.selling = False
         self.limbo: dict | None = None
+        self.paper_pnl = 0.0
         self.chain = HourChain()
+
+    def jup_token(self, mint: str) -> dict | None:
+        """The mint's Jupiter tokens/v2 record, or None if Jupiter has none or cannot be read."""
+        for wait in (0, 2, 5):
+            time.sleep(wait)
+            doc = fl.http(f"{JUP_TOKENS}?query={mint}")
+            if isinstance(doc, list):
+                return next((t for t in doc if t.get("id") == mint), None)
+            if not (isinstance(doc, dict) and doc.get("_http") == 429):
+                break
+        return None
+
+    def extensions(self, mint: str) -> list[str] | None:
+        """The mint's Token-2022 extension names ([] for SPL Token); None if unreadable."""
+        doc = self.chain.call("getAccountInfo", [mint, {"encoding": "jsonParsed"}])
+        try:
+            info = doc["result"]["value"]["data"]["parsed"]["info"]
+        except (KeyError, TypeError):
+            return None
+        return [e.get("extension") for e in info.get("extensions") or []]
+
+    def verify_token(self, r: dict) -> bool:
+        """True when r's mint passes token_reasons; logs why when it does not."""
+        exts = self.extensions(r["mint"])
+        reasons = token_reasons(self.jup_token(r["mint"]), exts or [], time.time())
+        if exts is None:
+            reasons.append("mint account unreadable")
+        if reasons:
+            logger.warning(f"[verify] {r['symbol']} {r['mint']} rejected: {'; '.join(reasons)}")
+        return not reasons
 
     def quote(self, inp: str, out: str, amount: int, slippage: int) -> dict | None:
         if not self.exclude:
@@ -145,6 +239,30 @@ class HourLive(fl.FarmLive):
                 logger.warning(f"[sell] route rejected; next quote excludes {sorted(self.exclude)}")
         return sig, status
 
+    def buy(self, r: dict, size_sol: float, note: str = "") -> dict | None:
+        """farmlive's buy when live; on paper, the same quote and fill checks, filled at the quote."""
+        if ENABLED:
+            return super().buy(r, size_sol, note)
+        mint, sym = r["mint"], r["symbol"]
+        lamports = int(size_sol * 1e9)
+        q = self.quote(fl.SOL_MINT, mint, lamports, fl.BUY_SLIPPAGE_BPS)
+        if not q:
+            logger.warning(f"[buy] {sym} no quote")
+            return None
+        tokens = int(q["outAmount"])
+        cost = self.fill_cost(r.get("pool"), mint, lamports, tokens)
+        if cost is None or cost > fl.MAX_FILL_COST:
+            shown = "unknown" if cost is None else f"{cost:.1%}"
+            logger.warning(f"[buy] {sym} skipped: fill cost vs pool price {shown}")
+            return None
+        self.sent = True
+        self.log_trade({"action": "buy", "symbol": sym, "mint": mint, "sol": size_sol, "tokens": tokens,
+                        "status": "PAPER", "note": note})
+        logger.warning(f"[paper] buy {sym} {mint} {size_sol} SOL -> {tokens} units ({note})")
+        return {"mint": mint, "symbol": sym, "pool": r.get("pool"), "tokens": tokens,
+                "cost_sol": size_sol, "t0": time.time(), "age0_h": r.get("age_h"), "liq0": r.get("liq"),
+                "peak_sol": size_sol, "last_sol": size_sol, "fails": 0}
+
     def sell(self, pos: dict, why: str) -> bool:
         ex = self.exec_value(pos)
         if ex is not None and ex < SELL_FLOOR * pos["cost_sol"]:
@@ -152,6 +270,18 @@ class HourLive(fl.FarmLive):
                            f"{SELL_FLOOR:.0%} of cost {pos['cost_sol']}; pool looks drained, holding")
             self.rugged.add(pos["mint"])
             return False
+        if not ENABLED:
+            if ex is None:
+                logger.warning(f"[paper] sell {pos['symbol']} {why}: no sell route")
+                return False
+            pnl = ex - pos["cost_sol"]
+            self.paper_pnl += pnl
+            self.log_trade({"action": "sell", "symbol": pos["symbol"], "mint": pos["mint"],
+                            "sol": round(ex, 6), "tokens": pos["tokens"], "status": "PAPER",
+                            "note": f"{why}; pnl {pnl:+.4f} SOL"})
+            logger.warning(f"[paper] sell {pos['symbol']} {why}: got {ex:.4f} SOL (cost {pos['cost_sol']}) "
+                           f"pnl {pnl:+.4f}; paper total {self.paper_pnl:+.4f} SOL")
+            return True
         self.selling, self.exclude = True, set()
         try:
             return super().sell(pos, why)
@@ -253,6 +383,7 @@ class HourLive(fl.FarmLive):
             self.stranded = st.get("stranded", {})
             self.rugged = set(st.get("rugged", []))
             self.limbo = st.get("limbo")
+            self.paper_pnl = st.get("paper_pnl", 0.0)
         self.seed_stranded()
         self.seed_limbo()
         self.seed_rugged()
@@ -310,7 +441,8 @@ class HourLive(fl.FarmLive):
     def save(self) -> None:
         st = {"positions": self.positions, "round_start": self.round_start,
               "baseline_sol": self.baseline_sol, "halted": self.halted,
-              "stranded": self.stranded, "rugged": sorted(self.rugged), "limbo": getattr(self, "limbo", None)}
+              "stranded": self.stranded, "rugged": sorted(self.rugged), "limbo": getattr(self, "limbo", None),
+              "paper_pnl": self.paper_pnl}
         tmp = DATA / "state.json.tmp"
         tmp.write_text(json.dumps(st, indent=1))
         tmp.replace(DATA / "state.json")
@@ -390,7 +522,7 @@ class HourLive(fl.FarmLive):
     def new_round(self, now: float) -> None:
         self.round_start = now
         self.save()
-        if ENABLED and self.stranded:
+        if self.stranded:
             self.retry_stranded()
         bal = None
         for _ in range(5):
@@ -410,6 +542,9 @@ class HourLive(fl.FarmLive):
         if self.halted:
             logger.warning("[round] halted by the loss limit; not buying")
             return
+        if not ENABLED and self.paper_pnl <= -MAX_LOSS_SOL:
+            logger.warning(f"[paper] total {self.paper_pnl:+.4f} SOL is past the {MAX_LOSS_SOL} SOL loss "
+                           "limit; live would have halted, paper keeps trading")
         if ENABLED and bal is not None and self.baseline_sol is not None \
                 and bal / 1e9 <= self.baseline_sol - MAX_LOSS_SOL:
             self.halted = True
@@ -421,12 +556,12 @@ class HourLive(fl.FarmLive):
         if not snap:
             logger.warning("[round] empty trending snapshot; skipping round")
             return
-        choice, top = pick(snap)
+        choice, top = pick(snap, self.verify_token)
         shown = ", ".join(f"{r['symbol']} vol ${r['vol']['h24'] / 1e6:.1f}M h1 {r['pc']['h1']:+.1%}"
                           for r in top)
         logger.warning(f"[round] top {TOP_N}: {shown}")
         if not choice:
-            logger.warning("[round] none of the top 3 is up over 1 h; skipping")
+            logger.warning(f"[round] none of the {len(top)} verified coins is up over 1 h; skipping")
             return
         if self.limbo:
             logger.warning(f"[round] {self.limbo['symbol']}'s buy is still unconfirmed; not buying")
@@ -445,7 +580,7 @@ class HourLive(fl.FarmLive):
     def run(self) -> None:
         bal = self.chain.sol_balance(self.owner) if self.owner else None
         shown = "unknown" if bal is None else f"{bal / 1e9:.4f}"
-        logger.warning(f"hourlive {'LIVE' if ENABLED else 'DRY RUN'} wallet {self.owner} "
+        logger.warning(f"hourlive {'LIVE' if ENABLED else 'PAPER'} paper total {self.paper_pnl:+.4f} wallet {self.owner} "
                        f"balance {shown} SOL size {SIZE_SOL} max loss {MAX_LOSS_SOL} "
                        f"baseline {self.baseline_sol} open {len(self.positions)} halted {self.halted} "
                        f"stranded {[p['symbol'] for p in self.stranded.values()]} "
@@ -474,6 +609,7 @@ class HourLive(fl.FarmLive):
                 if now - last_status >= 600:
                     last_status = now
                     logger.info(f"[status] open {len(self.positions)} halted {self.halted} "
+                                f"{'' if ENABLED else f'paper total {self.paper_pnl:+.4f} SOL '}"
                                 f"next round in {max(0, ROUND_S - (now - self.round_start)) / 60:.0f} min")
             except Exception:  # noqa: BLE001
                 logger.exception("[step] failed")
@@ -490,7 +626,8 @@ def main() -> None:
     for h in (logging.StreamHandler(sys.stdout), fh):
         h.setFormatter(fmt)
         root.addHandler(h)
-    kp = fl.load_keypair() if os.environ.get("SOLANA_PRIVATE_KEY") else None
+    # Paper never loads the key, so it cannot sign anything.
+    kp = fl.load_keypair() if ENABLED and os.environ.get("SOLANA_PRIVATE_KEY") else None
     if ENABLED and kp is None:
         raise SystemExit("HOURLIVE_ENABLED=1 needs SOLANA_PRIVATE_KEY")
     eng = HourLive(kp)
