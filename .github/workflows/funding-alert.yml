@@ -1,0 +1,34 @@
+# Daily check of Hyperliquid funding on BTC/ETH/SOL/HYPE. Opens one GitHub issue
+# (GitHub emails the repo owner) when any has paid shorts over 20% a year for 72 h,
+# the only time a carry trade beats lending stablecoins. Read-only: no wallet, no Fly.
+name: Funding alert
+on:
+  schedule:
+    - cron: "17 14 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -u tools/funding_alert.py
+      - name: Open an issue unless one is already open
+        if: hashFiles('alert.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open=$(gh api "repos/${{ github.repository }}/issues?state=open&labels=funding-alert" --jq length)
+          if [ "$open" = "0" ]; then
+            gh api repos/${{ github.repository }}/labels -f name=funding-alert -f color=d93f0b >/dev/null 2>&1 || true
+            gh api repos/${{ github.repository }}/issues -f title="Funding is high: carry trade worth a look" \
+              -F body=@alert.md -f "labels[]=funding-alert"
+          else
+            echo "an open funding-alert issue already exists; not opening another"
+          fi
