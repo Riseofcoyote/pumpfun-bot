@@ -251,9 +251,13 @@ def hard_capped(rec: dict, s: dict | None = None) -> bool:
 
 
 def liq_heavy(rec: dict) -> bool:
-    """True when pool liquidity exceeds ``MAX_LIQ_MCAP`` of a known market cap."""
+    """True when pool liquidity exceeds ``MAX_LIQ_MCAP`` of the market cap.
+
+    A pool with no market cap or FDV listed counts as heavy: neither this gate
+    nor a genome's ``max_mcap`` can be checked on it.
+    """
     mcap = rec.get("mcap") or 0.0
-    return mcap > 0 and rec["liq"] > MAX_LIQ_MCAP * mcap
+    return mcap <= 0 or rec["liq"] > MAX_LIQ_MCAP * mcap
 
 
 def is_pump(rec: dict) -> bool:

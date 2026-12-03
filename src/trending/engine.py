@@ -77,6 +77,9 @@ FEE_SIDE = 0.006  # DEX fee + priority/network fee, per side
 LATENCY_SIDE = 0.004  # price moving between decision and fill, per side
 EXEC_NET_FEE = 0.002  # priority/network fee on a sell priced by the router quote
 MIN_TRADES_RANKED = 6
+# A ranked strategy whose shrunk average (see score) is below this is retired at
+# the next evolution even when too few are ranked for the quantile cut.
+LOSER_SCORE = -0.05
 CANDIDATE_MIN_TRADES = 60
 MIN_PER_FAMILY = 5
 # No family may hold more of the population than this; past it, new slots go to
@@ -1551,6 +1554,11 @@ class Engine:
         cut = (
             ranked[len(ranked) - int(len(ranked) * 0.35) :] if len(ranked) >= 4 else []
         )
+        # With under four ranked, the quantile cut never fires, so a clear loser
+        # in a thin market would trade on indefinitely.
+        cut += [
+            s for s in ranked[1:] if s not in cut and score(s["stats"]) < LOSER_SCORE
+        ]
         cut = [s for s in cut if s["id"] not in self.candidates]
         clones = self._clones(mature)
         drop = {s["id"] for s in cut + idle + clones}
