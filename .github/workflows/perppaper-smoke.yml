@@ -1,0 +1,33 @@
+# Runs one check of the perp signal paper tester against live public data
+# (Hyperliquid info API, Polymarket gamma API). No secrets, no account. Moves no funds.
+name: Perp paper smoke test
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run one check
+        working-directory: src
+        env:
+          PERPPAPER_DATA_DIR: /tmp/perppaper
+          PERPPAPER_ONCE: "1"
+        run: python -m perppaper.engine
+      - name: Results
+        run: |
+          echo "=== state"; cat /tmp/perppaper/state.json; echo
+          echo "=== poly probe"
+          python - <<'PY'
+          import json, time, urllib.request
+          w = int(time.time() // 900 * 900)
+          for slug in (f"btc-updown-15m-{w}", f"btc-updown-15m-{w + 900}"):
+              req = urllib.request.Request(f"https://gamma-api.polymarket.com/events?slug={slug}", headers={"User-Agent": "x"})
+              ev = json.loads(urllib.request.urlopen(req, timeout=20).read())
+              print(slug, "found" if ev else "missing", ev[0]["markets"][0].get("outcomePrices") if ev else "")
+          PY
