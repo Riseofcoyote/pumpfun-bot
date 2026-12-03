@@ -1,0 +1,34 @@
+# Runs the hourly shadow paper tester for a few minutes against live data
+# (GeckoTerminal, Jupiter, public RPC). No secrets and no key: the live flags are
+# set on purpose to prove the shadow forces them off. Moves no funds.
+name: Hourly shadow smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "How long to run"
+        default: "6"
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -q solders base58 websockets
+      - name: Run
+        working-directory: src
+        env:
+          HOURSHADOW_DATA_DIR: /tmp/hourshadow
+          HOURLIVE_ENABLED: "1"
+          FARMLIVE_ENABLED: "1"
+        run: timeout ${{ inputs.minutes }}m python -m hourshadow.engine || true
+      - name: Results
+        run: |
+          echo "=== log"; grep -a -v "^\s*$" /tmp/hourshadow/engine.log | tail -80
+          echo "=== state"; cat /tmp/hourshadow/state.json || true
+          echo "=== files"; ls -la /tmp/hourshadow
