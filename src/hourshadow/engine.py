@@ -47,6 +47,9 @@ PAPER_SOL = 0.25
 FIXED_COST_SOL = 0.001
 # Verified coins wanted per round: the top 3 for the live rule, the rest for the control.
 WANT_VERIFIED = 8
+# Verified pump.fun graduates wanted per round, and how deep in the volume order to look.
+WANT_PUMP = 3
+SCAN_DEPTH = 30
 
 # name: (picker, take profit, stop loss, trail from peak, hold seconds). None disables.
 VARIANTS: dict[str, tuple[str, float | None, float | None, float | None, int]] = {
@@ -59,6 +62,8 @@ VARIANTS: dict[str, tuple[str, float | None, float | None, float | None, int]] =
     "all3": ("all3", 0.60, 0.20, None, 3600),
     "low_h1": ("low_h1", 0.60, 0.20, None, 3600),
     "random": ("random", 0.60, 0.20, None, 3600),
+    "pump_live": ("pump_top_h1", 0.60, 0.20, None, 3600),
+    "pump_random": ("pump_random", 0.60, 0.20, None, 3600),
 }
 FIELDS = ["time_utc", "variant", "symbol", "mint", "h1", "vol24", "rank", "cost_sol", "exit_sol",
           "net_sol", "net_pct", "peak_pct", "held_min", "why"]
@@ -66,8 +71,24 @@ FIELDS = ["time_utc", "variant", "symbol", "mint", "h1", "vol24", "rank", "cost_
 logger = logging.getLogger("hourshadow")
 
 
-def picks(name: str, top3: list[dict], verified: list[dict], rng: random.Random) -> list[dict]:
-    """Coins a picker buys this round from the top 3 verified by volume (and all verified)."""
+def is_pump(r: dict) -> bool:
+    """A pump.fun coin: its pool is on PumpSwap or the mint has pump.fun's vanity suffix."""
+    return r.get("dex") == "pumpswap" or str(r.get("mint", "")).endswith("pump")
+
+
+def picks(name: str, top3: list[dict], verified: list[dict], rng: random.Random,
+          pump: list[dict] | None = None) -> list[dict]:
+    """Coins a picker buys this round.
+
+    top3 and verified are the verified coins in 24 h volume order (all of any
+    origin); pump is the verified pump.fun coins in the same order, at most WANT_PUMP.
+    """
+    pump = pump or []
+    if name == "pump_top_h1":
+        up = [r for r in pump if r["pc"].get("h1", 0.0) > 0]
+        return [max(up, key=lambda r: r["pc"]["h1"])] if up else []
+    if name == "pump_random":
+        return [rng.choice(pump)] if pump else []
     up = [r for r in top3 if r["pc"].get("h1", 0.0) > 0]
     if name == "top_h1":
         return [max(up, key=lambda r: r["pc"]["h1"])] if up else []
@@ -126,20 +147,29 @@ class Shadow:
             logger.warning("[round] empty trending snapshot")
             return
         trending = [r for r in snap.values() if any(k in r.get("ranks", {}) for k in hl.TREND_KEYS)]
-        ranked = sorted(trending, key=lambda r: -r["vol"]["h24"])[: hl.MAX_VERIFY]
+        ranked = sorted(trending, key=lambda r: -r["vol"]["h24"])
         ok: list[dict] = []
-        for r in ranked:
-            if self.verified(r):
-                ok.append(r)
-                if len(ok) == WANT_VERIFIED:
+        pump: list[dict] = []
+        for i, r in enumerate(ranked[:SCAN_DEPTH]):
+            need_any = len(ok) < WANT_VERIFIED and i < hl.MAX_VERIFY
+            need_pump = len(pump) < WANT_PUMP and is_pump(r)
+            if not (need_any or need_pump):
+                if len(ok) >= WANT_VERIFIED and len(pump) >= WANT_PUMP:
                     break
+                continue
+            if self.verified(r):
+                if need_any:
+                    ok.append(r)
+                if is_pump(r) and len(pump) < WANT_PUMP:
+                    pump.append(r)
         top3 = ok[:3]
         logger.warning("[round] top 3: " + ", ".join(
             f"{r['symbol']} vol ${r['vol']['h24'] / 1e6:.1f}M h1 {r['pc'].get('h1', 0):+.1%}" for r in top3)
-            + f"; {len(ok)} verified")
+            + f"; {len(ok)} verified; pump.fun: "
+            + (", ".join(f"{r['symbol']} h1 {r['pc'].get('h1', 0):+.1%}" for r in pump) or "none"))
         fills: dict[str, int | None] = {}
         for name, (picker, *_rest) in VARIANTS.items():
-            for r in picks(picker, top3, ok, self.rng):
+            for r in picks(picker, top3, ok, self.rng, pump):
                 if r["mint"] not in fills:
                     q = self.hl.quote(fl.SOL_MINT, r["mint"], int(PAPER_SOL * 1e9), fl.BUY_SLIPPAGE_BPS)
                     fills[r["mint"]] = int(q["outAmount"]) if q else None
@@ -147,7 +177,8 @@ class Shadow:
                 if not tokens:
                     logger.warning(f"[{name}] {r['symbol']} no buy quote; skipped")
                     continue
-                rank = next((i + 1 for i, x in enumerate(ok) if x["mint"] == r["mint"]), 0)
+                pool_list = pump if picker.startswith("pump") else ok
+                rank = next((i + 1 for i, x in enumerate(pool_list) if x["mint"] == r["mint"]), 0)
                 self.positions.append({
                     "variant": name, "symbol": r["symbol"], "mint": r["mint"], "tokens": tokens,
                     "t0": now, "h1": r["pc"].get("h1", 0.0), "vol24": r["vol"]["h24"], "rank": rank,
@@ -242,6 +273,7 @@ class Shadow:
                 f"{sum(float(r['net_sol']) for r in rs):+9.4f} "
                 f"{(statistics.fmean(x[:h]) * 100 if h else 0):6.2f}% {statistics.fmean(x[h:]) * 100:6.2f}%")
         lines += ["", "live = what hourlive trades; random = a random verified coin, the bar to beat.",
+                  "pump_live = the live rule on verified pump.fun coins only; pump_random its control.",
                   "Paper fills ignore buys that fail to land (about 1 in 4 live) and sell retries."]
         (DATA / "report.txt").write_text("\n".join(lines) + "\n")
 
