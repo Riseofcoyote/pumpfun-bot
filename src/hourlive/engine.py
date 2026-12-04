@@ -428,7 +428,9 @@ class HourLive(fl.FarmLive):
         if pos:
             self.positions[choice["mint"]] = pos
             self.record_buy(choice, pos)
-        elif not self.sent:
+        elif not self.sent or (sig is None and status in ("NO_TX", "SUBMIT_FAILED")):
+            # Nothing reached the chain (e.g. Jupiter's swap API answered 429), so a retry
+            # cannot double-buy.
             self.pending = choice
         elif sig and status == "UNCONFIRMED":
             self.limbo = {"mint": choice["mint"], "symbol": choice["symbol"], "pool": choice.get("pool"),
