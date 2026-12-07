@@ -40,4 +40,9 @@ for sym in SYMS:
             for x in lst: rows[x[0]] = x
             before = min(x[0] for x in lst)
         out[tf] = sorted(rows.values())
-    print("COIN " + json.dumps(out), flush=True)
+    meta = {k: v for k, v in out.items() if k not in ("day", "hour", "m15")}
+    print("META " + json.dumps(meta), flush=True)
+    for tf in ("day", "hour", "m15"):
+        rows = out[tf]
+        for j in range(0, len(rows), 80):  # short lines: the Actions log drops very long ones
+            print("BARS " + json.dumps([sym, tf, [[int(x[0])] + [float("%.6g" % v) for v in x[1:]] for x in rows[j:j + 80]]]), flush=True)
