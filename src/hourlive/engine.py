@@ -98,6 +98,9 @@ BAD_EXTENSIONS = {"permanentDelegate", "transferHook", "transferFeeConfig", "non
                   "pausableConfig"}
 # Candidates looked up per round at most, so a list full of rejects cannot stall it.
 MAX_VERIFY = 15
+# A scan whose trending lists all failed is retried this many times, this far apart, per round.
+FEED_RETRIES = 2
+FEED_RETRY_S = 300
 JUP_TOKENS = "https://lite-api.jup.ag/tokens/v2/search"
 
 # farmlive.buy() gates real sends on its module flag; this process has its own.
@@ -196,6 +199,7 @@ class HourLive(fl.FarmLive):
         # mint -> the Jupiter record and extensions verify_token judged, kept for the buy's record.
         self.seen: dict[str, dict] = {}
         self.round_top: list[dict] = []
+        self.feed_retries = 0
         self.chain = HourChain()
 
     def jup_token(self, mint: str) -> dict | None:
@@ -656,9 +660,20 @@ class HourLive(fl.FarmLive):
                            f"start {self.baseline_sol:.4f}; no more buys")
             return
         snap = feeds.discover()
-        if not snap:
-            logger.warning("[round] empty trending snapshot; skipping round")
+        if not any(any(k in r.get("ranks", {}) for k in TREND_KEYS) for r in (snap or {}).values()):
+            # Every trending list failed (GeckoTerminal 429s, shared with the other testers):
+            # an empty top 3 is a feed outage, not a market with nothing to buy.
+            if self.feed_retries < FEED_RETRIES:
+                self.feed_retries += 1
+                logger.warning(f"[round] trending lists unreadable; retrying the scan in "
+                               f"{FEED_RETRY_S // 60} min ({self.feed_retries}/{FEED_RETRIES})")
+                self.round_start = now - ROUND_S + FEED_RETRY_S
+                self.save()
+            else:
+                logger.warning("[round] trending lists still unreadable; skipping round")
+                self.feed_retries = 0
             return
+        self.feed_retries = 0
         self.seen = {}
         choice, top = pick(snap, self.verify_token)
         self.round_top = top
