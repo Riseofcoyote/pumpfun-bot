@@ -102,6 +102,9 @@ MAX_VERIFY = 15
 FEED_RETRIES = 2
 FEED_RETRY_S = 300
 JUP_TOKENS = "https://lite-api.jup.ag/tokens/v2/search"
+# Seconds before each Jupiter token read; only a 429 goes past the first JUP_WAITS.
+JUP_429_WAITS = (0, 2, 5, 10, 20, 30)
+JUP_WAITS = 4
 
 # farmlive.buy() gates real sends on its module flag; this process has its own.
 fl.ENABLED = ENABLED
@@ -207,9 +210,13 @@ class HourLive(fl.FarmLive):
 
         A failed read (429, 5xx, timeout) is retried and, if it never succeeds, left
         in self.jup_error so the rejection says "unreadable" rather than "no record".
+        A 429 keeps backing off past a full minute (JUP_429_WAITS), since the lite
+        API's limit is per minute and shared with the other testers.
         """
         self.jup_error = None
-        for wait in (0, 2, 5, 10):
+        for i, wait in enumerate(JUP_429_WAITS):
+            if i >= JUP_WAITS and self.jup_error != 429:
+                break
             time.sleep(wait)
             doc = fl.http(f"{JUP_TOKENS}?query={mint}")
             if isinstance(doc, list):
