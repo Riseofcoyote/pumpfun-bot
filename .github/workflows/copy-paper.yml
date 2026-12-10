@@ -1,8 +1,10 @@
 # Paper copy of 3 wallets for one week (Rock's yes, Dec 10 2026). Read-only: public
 # Solana RPC only, no secrets, no wallet, no Fly access, no trades.
-# Every hour: read the 3 wallets' new swaps, record the price a copier would have got
-# 2, 5, 15 and 60 seconds later (tools/copy_paper.py), and print paper PnL for a
-# 0.25 SOL copy (tools/copy_paper_report.py). State is the copy-paper-events artifact.
+# Each run polls the wallets' new swaps every few minutes for about 3 hours
+# (tools/copy_paper.py), prints paper PnL for a 0.25 SOL copy at their price and at the
+# next one-minute candle (tools/copy_paper_report.py), saves state in the
+# copy-paper-events artifact, then starts the next run itself, because scheduled runs on
+# this repo fire only a few times a day. The cron is a backup if the chain breaks.
 # Stops by itself after STOP_AFTER; delete this file to stop sooner.
 name: Copy paper
 on:
@@ -11,7 +13,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  actions: read
+  actions: write
 concurrency:
   group: copy-paper
   cancel-in-progress: false
@@ -20,7 +22,7 @@ env:
 jobs:
   copy:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 210
     steps:
       - name: Stop after the week
         id: gate
@@ -46,10 +48,15 @@ jobs:
           ls -la prev; wc -l prev/events.jsonl 2>/dev/null || echo "no previous events"
       - name: Record copies
         if: steps.gate.outputs.run == 'yes'
-        env:
-          RUN_MINUTES: "55"
-          PREV_EVENTS: prev/events.jsonl
-        run: python -u tools/copy_paper.py
+        run: |
+          mkdir -p state out
+          [ -f prev/events.jsonl ] && cp prev/events.jsonl state/events.jsonl || touch state/events.jsonl
+          end=$(( $(date +%s) + 170 * 60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            RUN_MINUTES=20 PREV_EVENTS=state/events.jsonl python -u tools/copy_paper.py || true
+            [ -s out/events.jsonl ] && cp out/events.jsonl state/events.jsonl
+            sleep 240
+          done
       - name: Report
         if: steps.gate.outputs.run == 'yes' && always()
         run: |
@@ -62,3 +69,8 @@ jobs:
           path: out/
           if-no-files-found: ignore
           retention-days: 30
+      - name: Start the next run
+        if: steps.gate.outputs.run == 'yes' && always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/copy-paper.yml/dispatches" -f ref=main
