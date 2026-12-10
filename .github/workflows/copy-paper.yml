@@ -1,0 +1,64 @@
+# Paper copy of 3 wallets for one week (Rock's yes, Dec 10 2026). Read-only: public
+# Solana RPC only, no secrets, no wallet, no Fly access, no trades.
+# Every hour: read the 3 wallets' new swaps, record the price a copier would have got
+# 2, 5, 15 and 60 seconds later (tools/copy_paper.py), and print paper PnL for a
+# 0.25 SOL copy (tools/copy_paper_report.py). State is the copy-paper-events artifact.
+# Stops by itself after STOP_AFTER; delete this file to stop sooner.
+name: Copy paper
+on:
+  schedule:
+    - cron: "11 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: copy-paper
+  cancel-in-progress: false
+env:
+  STOP_AFTER: "2026-12-18T06:00:00Z"
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Stop after the week
+        id: gate
+        run: |
+          if [ "$(date -u +%s)" -gt "$(date -u -d "$STOP_AFTER" +%s)" ]; then echo "run=no" >> "$GITHUB_OUTPUT"; echo "past $STOP_AFTER, nothing to do"; else echo "run=yes" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.run == 'yes'
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.run == 'yes'
+        with:
+          python-version: "3.11"
+      - name: Previous events
+        if: steps.gate.outputs.run == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p prev
+          id=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=copy-paper-events&per_page=20" \
+                 --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')
+          if [ -n "$id" ]; then
+            gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > prev.zip && unzip -o -q prev.zip -d prev
+          fi
+          ls -la prev; wc -l prev/events.jsonl 2>/dev/null || echo "no previous events"
+      - name: Record copies
+        if: steps.gate.outputs.run == 'yes'
+        env:
+          RUN_MINUTES: "55"
+          PREV_EVENTS: prev/events.jsonl
+        run: python -u tools/copy_paper.py
+      - name: Report
+        if: steps.gate.outputs.run == 'yes' && always()
+        run: |
+          if [ ! -f out/events.jsonl ] && [ -f prev/events.jsonl ]; then mkdir -p out; cp prev/events.jsonl out/; fi
+          python -u tools/copy_paper_report.py | tee out/report.txt
+      - uses: actions/upload-artifact@v4
+        if: steps.gate.outputs.run == 'yes' && always()
+        with:
+          name: copy-paper-events
+          path: out/
+          if-no-files-found: ignore
+          retention-days: 30

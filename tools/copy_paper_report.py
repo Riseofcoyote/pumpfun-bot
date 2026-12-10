@@ -1,0 +1,104 @@
+"""Turn copy_paper.py's events.jsonl into paper PnL for a 0.25 SOL copy of every buy.
+
+Each delay is its own paper account. A copy buys 0.25 SOL of the coin when the wallet
+buys, and sells the same share of its holding as the wallet sells. Costs per side: the
+DEX fee (copy_wallets.py's numbers), 1% slippage and 0.0008 SOL of network fees. The
+"their" column uses the wallet's own fills, which already include the DEX fee.
+Positions still open are valued at the last price seen for the coin, before costs.
+"""
+import json
+import os
+import sys
+from collections import defaultdict
+
+STAKE = float(os.environ.get("STAKE", "0.25"))
+FIXED = 0.0008
+SLIP = 0.01
+FEE = {"pumpfun": 0.0125, "pumpswap": 0.0125, "other": 0.005}
+DELAYS = ["their", "2s", "5s", "15s", "60s"]
+NAMES = {"Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q": "Bqj8pSbj",
+         "68wNYWFaWijcbKgPdURfDPSZD4kRzNGP7kJopchm2HA4": "68wNYWFa",
+         "8KJTD7qM1L2btnjd2mYcnXBXP1AcrnPuw6XZJ3Zh3FxG": "8KJTD7qM"}
+
+
+def price_of(e, d):
+    if d == "their":
+        return e["their_price"]
+    return ((e.get("fills") or {}).get(d) or {}).get("price")
+
+
+def run(events):
+    last_px = {}
+    for e in events:
+        for d in DELAYS:
+            p = price_of(e, d)
+            if p:
+                last_px[e["mint"]] = p
+    rows = []
+    for w in sorted({e["wallet"] for e in events}):
+        evs = [e for e in events if e["wallet"] == w]
+        for d in DELAYS:
+            hold = defaultdict(float)      # mint -> tokens
+            cost = defaultdict(float)      # mint -> SOL spent on the open part
+            coin_pnl = defaultdict(float)  # mint -> realized SOL
+            closed, missed, spent = set(), 0, 0.0
+            for e in evs:
+                p = price_of(e, d)
+                fee = 0.0 if d == "their" else FEE.get(e.get("dex"), 0.005)
+                m = e["mint"]
+                if e["side"] == "buy":
+                    if not p:
+                        missed += 1
+                        continue
+                    hold[m] += (STAKE - FIXED) / (p * (1 + fee + SLIP))
+                    cost[m] += STAKE
+                    spent += STAKE
+                elif hold[m] > 0 and p:
+                    pre = e.get("pre_tokens") or 0.0
+                    frac = 1.0 if pre <= 0 else min(1.0, abs(e["tokens"]) / pre)
+                    if frac > 0.98:
+                        frac = 1.0
+                    tok = hold[m] * frac
+                    c = cost[m] * frac
+                    coin_pnl[m] += tok * p * (1 - fee - SLIP) - FIXED - c
+                    hold[m] -= tok
+                    cost[m] -= c
+                    if hold[m] <= 1e-12:
+                        hold[m] = 0.0
+                        closed.add(m)
+            open_val = sum(hold[m] * last_px.get(m, 0) - cost[m] for m in hold if hold[m] > 0)
+            n_open = sum(1 for m in hold if hold[m] > 0)
+            realized = sum(coin_pnl[m] for m in closed)
+            wins = sum(1 for m in closed if coin_pnl[m] > 0)
+            rows.append((NAMES.get(w, w[:8]), d, len(closed), wins, realized, n_open, open_val, spent, missed))
+    return rows
+
+
+def main(path="out/events.jsonl"):
+    if not os.path.exists(path):
+        print("no events yet")
+        return
+    with open(path) as f:
+        events = sorted((json.loads(x) for x in f if x.strip()), key=lambda e: e["slot"])
+    if not events:
+        print("no events yet")
+        return
+    buys = sum(1 for e in events if e["side"] == "buy")
+    print(f"=== PAPER COPY REPORT: {len(events)} wallet swaps ({buys} buys), "
+          f"{events[0]['ts']} to {events[-1]['ts']} (unix), {STAKE} SOL a copy")
+    print(f"{'wallet':9} {'delay':5} {'closed':>6} {'win%':>5} {'realized':>9} {'open':>4} {'open pnl':>9} {'spent':>7} {'missed':>6}")
+    tot = defaultdict(lambda: [0, 0, 0.0, 0.0])
+    for name, d, n, wins, real, n_open, open_val, spent, missed in run(events):
+        wr = f"{100 * wins / n:.0f}" if n else "-"
+        print(f"{name:9} {d:5} {n:6d} {wr:>5} {real:+9.3f} {n_open:4d} {open_val:+9.3f} {spent:7.2f} {missed:6d}")
+        t = tot[d]
+        t[0] += n; t[1] += wins; t[2] += real; t[3] += open_val
+    for d in DELAYS:
+        n, wins, real, ov = tot[d]
+        print(f"ALL {d:5}: {n} coins closed, {100 * wins / n if n else 0:.0f}% won, "
+              f"realized {real:+.3f} SOL, open {ov:+.3f} SOL")
+    print("=== END REPORT")
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
