@@ -1,0 +1,17 @@
+[
+ {
+  "wallet": "J23qr98GjGJJqKq9CBEnyRhHbmkaVxtTJNNxKu597wsA",
+  "why": "Kolscan monthly gr3g, 83/88 wins/losses",
+  "force_copy": true
+ },
+ {
+  "wallet": "5o3kAZLwEzNF1kfVv8JSEqv6sSB88pZbHxF1oYTxgXzG",
+  "why": "Kolscan monthly neo., 66/39 wins/losses",
+  "force_copy": true
+ },
+ {
+  "wallet": "G6fUXjMKPJzCY1rveAE6Qm7wy5U3vZgKDJmN1VPAdiZC",
+  "why": "Kolscan monthly clukz, 179/162 wins/losses",
+  "force_copy": true
+ }
+]

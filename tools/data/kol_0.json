@@ -1,0 +1,17 @@
+[
+ {
+  "wallet": "862TYSvRYoiHAK3F3WwTRYAfuGiQaGdxedN9AGvRGWo2",
+  "why": "Kolscan monthly Wugi, 85/3 wins/losses",
+  "force_copy": true
+ },
+ {
+  "wallet": "4BdKaxN8G6ka4GYtQQWk4G4dZRUTX2vQH9GcXdBREFUk",
+  "why": "Kolscan monthly Jijo, 128/79 wins/losses",
+  "force_copy": true
+ },
+ {
+  "wallet": "BQVz7fQ1WsQmSTMY3umdPEPPTm1sdcBcX9sP7o6kPRmB",
+  "why": "Kolscan monthly Limfork.eth, 680/569 wins/losses",
+  "force_copy": true
+ }
+]
