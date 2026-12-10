@@ -249,7 +249,7 @@ def main():
                   "ts": x.get("blockTime"), "sol": round(sol, 9), "tokens": dtok,
                   "pre_tokens": pre.get(mint, 0.0), "their_price": abs(sol) / abs(dtok),
                   "dex": dex_of(tx), "vault": vault, "fills": {}}
-            if vault:
+            if vault and os.environ.get("SLOT_FILLS") == "1":  # slow; off by default, the report uses 1-minute candles instead
                 t0 = time.time()
                 vs = vault_history(vault, x["slot"])
                 for name, k in DELAY_SLOTS.items():

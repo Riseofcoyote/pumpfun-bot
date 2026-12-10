@@ -3,7 +3,10 @@
 Each delay is its own paper account. A copy buys 0.25 SOL of the coin when the wallet
 buys, and sells the same share of its holding as the wallet sells. Costs per side: the
 DEX fee (copy_wallets.py's numbers), 1% slippage and 0.0008 SOL of network fees. The
-"their" column uses the wallet's own fills, which already include the DEX fee.
+"their" column uses the wallet's own fills, which already include the DEX fee. The
+"1m" column buys and sells at the open of the next one-minute candle after the
+wallet's trade (GeckoTerminal, the coin's most liquid pool): 0 to 60 s late, about 30 s
+on average.
 Positions still open are valued at the last price seen for the coin, before costs.
 """
 import json
@@ -15,7 +18,7 @@ STAKE = float(os.environ.get("STAKE", "0.25"))
 FIXED = 0.0008
 SLIP = 0.01
 FEE = {"pumpfun": 0.0125, "pumpswap": 0.0125, "other": 0.005}
-DELAYS = ["their", "2s", "5s", "15s", "60s"]
+DELAYS = ["their", "1m"]
 NAMES = {"Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q": "Bqj8pSbj",
          "68wNYWFaWijcbKgPdURfDPSZD4kRzNGP7kJopchm2HA4": "68wNYWFa",
          "8KJTD7qM1L2btnjd2mYcnXBXP1AcrnPuw6XZJ3Zh3FxG": "8KJTD7qM"}
@@ -27,13 +30,45 @@ def price_of(e, d):
     return ((e.get("fills") or {}).get(d) or {}).get("price")
 
 
+def add_minute_fills(events):
+    """Fill e["fills"]["1m"] from one-minute candles. Needs network (GeckoTerminal, DexScreener)."""
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import copy_wallets as cw
+    except Exception as ex:
+        print(f"no candle prices: {ex}")
+        return
+    by_mint = defaultdict(list)
+    for e in events:
+        if not ((e.get("fills") or {}).get("1m") or {}).get("price"):
+            by_mint[e["mint"]].append(e)
+    if not by_mint:
+        return
+    pairs = cw.best_pairs(set(by_mint))
+    for m, evs in by_mint.items():
+        pair = pairs.get(m)
+        if not pair:
+            continue
+        ts = [e["ts"] for e in evs if e.get("ts")]
+        if not ts:
+            continue
+        try:
+            rows = cw.candles(pair[0], min(ts) - 120, max(ts) + 180)
+        except Exception:
+            rows = []
+        for e in evs:
+            p = cw.next_open(rows, e["ts"]) if rows and e.get("ts") else None
+            if p:
+                e.setdefault("fills", {})["1m"] = {"price": p, "src": "gt_next_minute_open_usd"}
+
+
 def run(events):
-    last_px = {}
+    last_px = defaultdict(dict)  # delay -> mint -> last price (units differ between delays)
     for e in events:
         for d in DELAYS:
             p = price_of(e, d)
             if p:
-                last_px[e["mint"]] = p
+                last_px[d][e["mint"]] = p
     rows = []
     for w in sorted({e["wallet"] for e in events}):
         evs = [e for e in events if e["wallet"] == w]
@@ -66,7 +101,7 @@ def run(events):
                     if hold[m] <= 1e-12:
                         hold[m] = 0.0
                         closed.add(m)
-            open_val = sum(hold[m] * last_px.get(m, 0) - cost[m] for m in hold if hold[m] > 0)
+            open_val = sum(hold[m] * last_px[d].get(m, 0) - cost[m] for m in hold if hold[m] > 0)
             n_open = sum(1 for m in hold if hold[m] > 0)
             realized = sum(coin_pnl[m] for m in closed)
             wins = sum(1 for m in closed if coin_pnl[m] > 0)
@@ -83,6 +118,11 @@ def main(path="out/events.jsonl"):
     if not events:
         print("no events yet")
         return
+    if os.environ.get("NO_CANDLES") != "1":
+        add_minute_fills(events)
+        with open(path, "w") as f:  # keep the candle fills so later runs don't fetch them again
+            for e in events:
+                f.write(json.dumps(e) + "\n")
     buys = sum(1 for e in events if e["side"] == "buy")
     print(f"=== PAPER COPY REPORT: {len(events)} wallet swaps ({buys} buys), "
           f"{events[0]['ts']} to {events[-1]['ts']} (unix), {STAKE} SOL a copy")
