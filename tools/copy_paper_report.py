@@ -21,7 +21,8 @@ FEE = {"pumpfun": 0.0125, "pumpswap": 0.0125, "other": 0.005}
 DELAYS = ["their", "1m"]
 NAMES = {"Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q": "Bqj8pSbj",
          "68wNYWFaWijcbKgPdURfDPSZD4kRzNGP7kJopchm2HA4": "68wNYWFa",
-         "8KJTD7qM1L2btnjd2mYcnXBXP1AcrnPuw6XZJ3Zh3FxG": "8KJTD7qM"}
+         "8KJTD7qM1L2btnjd2mYcnXBXP1AcrnPuw6XZJ3Zh3FxG": "8KJTD7qM",
+         "ApEGuiswTn6o6p79AUUbN574GzQaq3biq1is6Lddqq3": "ApEGuisw"}
 
 
 def price_of(e, d):

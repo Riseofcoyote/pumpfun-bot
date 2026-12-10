@@ -25,6 +25,7 @@ WALLETS = [
     "Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q",
     "68wNYWFaWijcbKgPdURfDPSZD4kRzNGP7kJopchm2HA4",
     "8KJTD7qM1L2btnjd2mYcnXBXP1AcrnPuw6XZJ3Zh3FxG",
+    "ApEGuiswTn6o6p79AUUbN574GzQaq3biq1is6Lddqq3",  # added Dec 10 19:10Z: GMGN 30D smart money, ~0.3 SOL buys, ~99 tx/day
 ]
 START = int(os.environ.get("START_TS", "1796922000"))  # 2026-12-10T17:00:00Z
 STOP = int(os.environ.get("STOP_TS", "1797526800"))   # 2026-12-17T17:00:00Z
