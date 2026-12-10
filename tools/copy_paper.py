@@ -4,7 +4,7 @@ no secrets, no trades. Public Solana RPC only.
 For every swap one of WALLETS makes, record the price a copier would have got if it
 bought or sold the same coin a few seconds later. The price at a delay is the median
 execution price of the first 3 swaps through the same pool vault at or after
-their slot + DELAY_SLOTS[d] (slots are ~0.4 s). Their own execution price is kept too.
+their slot + DELAY_SLOTS[d] (slots are ~0.4 s), found from the vault's signature list. Their own execution price is kept too.
 
 State is one cumulative events.jsonl: the workflow passes in the previous run's file
 (PREV_EVENTS) and uploads the new one, so signatures are never processed twice.
@@ -31,7 +31,6 @@ STOP = int(os.environ.get("STOP_TS", "1797526800"))   # 2026-12-17T17:00:00Z
 LOOKBACK_S = int(os.environ.get("LOOKBACK_S", str(26 * 3600)))
 SETTLE_S = 120          # leave the newest 2 minutes for the next run
 DELAY_SLOTS = {"2s": 5, "5s": 12, "15s": 37, "60s": 150}
-MAX_SCAN_SLOTS = 40     # busy pools only; quiet pools use the vault's signature list
 WSOL = "So11111111111111111111111111111111111111112"
 USD_MINTS = {"EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB"}
 PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
@@ -45,7 +44,7 @@ def post(url, method, params, tries=6):
         try:
             req = urllib.request.Request(url, data=body, headers={
                 "User-Agent": "curl/8.5.0", "Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=30) as r:
                 out = json.loads(r.read())
             if "error" in out:
                 code = out["error"].get("code")
@@ -62,10 +61,10 @@ def post(url, method, params, tries=6):
 
 
 def rpc(method, params):
-    out = post(RPC, method, params, tries=4)
+    out = post(RPC, method, params, tries=3)
     if out is None or (out.get("result") is None and not out.get("skipped")):
         time.sleep(0.6)
-        out = post(RPC_FALLBACK, method, params, tries=4)
+        out = post(RPC_FALLBACK, method, params, tries=2)
     if not out or out.get("skipped"):
         return None
     return out.get("result")
@@ -160,34 +159,37 @@ def get_tx(sig):
     return rpc("getTransaction", [sig, {"maxSupportedTransactionVersion": 0, "commitment": "confirmed"}])
 
 
+def vault_history(vault, slot0, max_pages=8):
+    """The vault's signatures back to slot0 (newest first pages of 1000), or None if too busy."""
+    out, before = [], None
+    for _ in range(max_pages):
+        opts = {"limit": 1000, "commitment": "confirmed"}
+        if before:
+            opts["before"] = before
+        page = rpc("getSignaturesForAddress", [vault, opts]) or []
+        out += page
+        if not page or page[-1]["slot"] < slot0 or len(page) < 1000:
+            return out
+        before = page[-1]["signature"]
+    return None
+
+
 def prices_after(slot0, vault, owner, mint, skip_sig, vault_sigs):
     """Median execution price of the first 3 pool swaps at or after slot0."""
+    if not vault_sigs:
+        return None, None
     got = []
-    if vault_sigs and min(x["slot"] for x in vault_sigs) <= slot0:
-        later = sorted((x for x in vault_sigs if x["slot"] >= slot0 and not x.get("err")
-                        and x["signature"] != skip_sig), key=lambda x: x["slot"])
-        for x in later[:8]:
-            tx = get_tx(x["signature"])
-            p = pool_price(tx, mint, vault, owner) if tx else None
-            if p:
-                got.append((x["slot"], p))
-            if len(got) >= 3:
-                break
-    else:  # busy pool: its last 1000 swaps are all newer, so read the blocks right after
-        for s in range(slot0, slot0 + MAX_SCAN_SLOTS):
-            blk = rpc("getBlock", [s, {"transactionDetails": "accounts", "maxSupportedTransactionVersion": 0,
-                                       "rewards": False, "commitment": "confirmed"}])
-            for tx in (blk or {}).get("transactions") or []:
-                if (tx["transaction"].get("signatures") or [None])[0] == skip_sig:
-                    continue
-                p = pool_price(tx, mint, vault, owner)
-                if p:
-                    got.append((s, p))
-            if len(got) >= 3:
-                break
+    later = sorted((x for x in vault_sigs if x["slot"] >= slot0 and not x.get("err")
+                    and x["signature"] != skip_sig), key=lambda x: x["slot"])
+    for x in later[:8]:
+        tx = get_tx(x["signature"])
+        p = pool_price(tx, mint, vault, owner) if tx else None
+        if p:
+            got.append((x["slot"], p))
+        if len(got) >= 3:
+            break
     if not got:
         return None, None
-    got = got[:3]
     return statistics.median(p for _, p in got), got[-1][0] - slot0
 
 
@@ -242,12 +244,14 @@ def main():
             if not side:
                 continue
             vault, owner = pool_vault(tx, mint, w)
+            t0 = time.time()
             ev = {"sig": x["signature"], "wallet": w, "mint": mint, "side": side, "slot": x["slot"],
                   "ts": x.get("blockTime"), "sol": round(sol, 9), "tokens": dtok,
                   "pre_tokens": pre.get(mint, 0.0), "their_price": abs(sol) / abs(dtok),
                   "dex": dex_of(tx), "vault": vault, "fills": {}}
             if vault:
-                vs = rpc("getSignaturesForAddress", [vault, {"limit": 1000, "commitment": "confirmed"}]) or []
+                t0 = time.time()
+                vs = vault_history(vault, x["slot"])
                 for name, k in DELAY_SLOTS.items():
                     p, lag = prices_after(x["slot"] + k, vault, owner, mint, x["signature"], vs)
                     ev["fills"][name] = {"price": p, "extra_slots": lag}
@@ -255,7 +259,7 @@ def main():
             done.add(x["signature"])
             f = {k: (round(v["price"] / ev["their_price"] - 1, 4) if v["price"] else None)
                  for k, v in ev["fills"].items()}
-            print(f"  {side:4} {mint[:6]} {abs(sol):.3f} SOL {ev['dex']:8} vs their price {f}")
+            print(f"  {side:4} {mint[:6]} {abs(sol):.3f} SOL {ev['dex']:8} vs their price {f} ({time.time() - t0:.0f}s)")
     os.makedirs("out", exist_ok=True)
     allev = sorted(prev + new, key=lambda e: e["slot"])
     with open("out/events.jsonl", "w") as f:
