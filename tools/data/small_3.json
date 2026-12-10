@@ -1,0 +1,9 @@
+[
+ {
+  "wallet": "68wNYWFaWijcbKgPdURfDPSZD4kRzNGP7kJopchm2HA4",
+  "why": "small buys 2 on 2 coins, 14.6 SOL, 148 tx/24h",
+  "bal": 14.6,
+  "tx24": 148,
+  "force_copy": true
+ }
+]
