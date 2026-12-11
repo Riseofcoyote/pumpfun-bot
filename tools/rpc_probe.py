@@ -22,11 +22,11 @@ for ep in EPS:
     ok = fail = 0
     t0 = time.time()
     for s in sigs[:30]:
-        o, dt, code = post(ep, {"jsonrpc": "2.0", "id": 1, "method": "getTransaction", "params": [s, {"maxSupportedTransactionVersion": 0, "encoding": "json"}]})
+        o, dt, code = post(ep, {"jsonrpc": "2.0", "id": 1, "method": "getTransaction", "params": [s, {"maxSupportedTransactionVersion": 1, "encoding": "json"}]})
         if o and o.get("result"): ok += 1
         else: fail += 1; print("   fail", code, (o or {}).get("error"))
     print(f"   30 single getTransaction: ok {ok} fail {fail} in {time.time() - t0:.1f}s")
-    batch = [{"jsonrpc": "2.0", "id": i, "method": "getTransaction", "params": [s, {"maxSupportedTransactionVersion": 0, "encoding": "json"}]} for i, s in enumerate(sigs[30:50])]
+    batch = [{"jsonrpc": "2.0", "id": i, "method": "getTransaction", "params": [s, {"maxSupportedTransactionVersion": 1, "encoding": "json"}]} for i, s in enumerate(sigs[30:50])]
     o, dt, code = post(ep, batch)
     n = sum(1 for x in (o or []) if isinstance(x, dict) and x.get("result")) if isinstance(o, list) else 0
     print(f"   batch of 20: code {code} ok {n} in {dt:.1f}s {'' if isinstance(o, list) else str(o)[:200]}")

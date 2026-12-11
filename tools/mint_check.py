@@ -67,7 +67,7 @@ def wallet_moves(mint: str) -> None:
     for sig in sigs:
         tx = rpc(
             "getTransaction",
-            [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}],
+            [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}],
         ).get("result")
         time.sleep(0.4)
         if not tx:

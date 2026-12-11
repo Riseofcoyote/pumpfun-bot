@@ -74,7 +74,7 @@ def history(wallet, solusd):
     info["sampled"] = len(picked) < len(sigs)
     events = []
     for s in picked:
-        tx = cw.rpc("getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 0, "encoding": "json"}])
+        tx = cw.rpc("getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 1, "encoding": "json"}])
         if tx:
             e = to_event(tx, s, wallet, solusd)
             if e:

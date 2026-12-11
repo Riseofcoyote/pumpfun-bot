@@ -101,7 +101,7 @@ def main(only=None):
         window = [s for s in sigs if start + SNIPE_S <= (s.get("blockTime") or 0) <= end][:MAX_PARSE]
         buys = 0
         for s in window:
-            tx = rpc("getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 0, "encoding": "json"}])
+            tx = rpc("getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 1, "encoding": "json"}])
             if not tx:
                 continue
             r = payer_trade(tx, c["mint"], solusd)

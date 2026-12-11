@@ -87,7 +87,7 @@ def sigs_around(curve: str, t0: int, t1: int) -> list[str]:
 
 def trades(sig: str, mint: str) -> list[tuple[float, float, float]]:
     """(timestamp, virtual SOL, virtual tokens) after each TradeEvent for mint in tx."""
-    tx = rpc("getTransaction", [sig, {"maxSupportedTransactionVersion": 0, "encoding": "json"}])
+    tx = rpc("getTransaction", [sig, {"maxSupportedTransactionVersion": 1, "encoding": "json"}])
     out = []
     for line in ((tx or {}).get("meta") or {}).get("logMessages") or []:
         if not line.startswith("Program data: "):

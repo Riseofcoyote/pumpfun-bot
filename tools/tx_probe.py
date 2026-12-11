@@ -18,7 +18,7 @@ def rpc(method: str, params: list) -> dict:
 
 wallet, sigs = sys.argv[1], sys.argv[2:]
 for sig in sigs:
-    tx = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}])["result"]
+    tx = rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])["result"]
     if not tx:
         print(sig[:12], "not found")
         continue

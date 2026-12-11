@@ -26,13 +26,13 @@ for ep in (PN, MB):
     if ep == MB:
         old = [s for s in sigs if time.time() - s["blockTime"] > 10 * 86400][:5]
         for s in old:
-            o, c = post(PN, "getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 0}])
+            o, c = post(PN, "getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 1}])
             print(f"   PN old tx ({(time.time() - s['blockTime']) / 86400:.0f} d): code {c} result {'yes' if (o or {}).get('result') else 'no'} {(o or {}).get('error')}")
         mid = [s for s in sigs if time.time() - s["blockTime"] > 5 * 86400]
         for gap in (1.1, 0.6):
             ok = bad = 0; t0 = time.time()
             for s in mid[:40]:
-                o, c = post(MB, "getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 0}])
+                o, c = post(MB, "getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 1}])
                 if (o or {}).get("result"): ok += 1
                 else: bad += 1
                 time.sleep(gap)

@@ -157,7 +157,7 @@ def dex_of(tx):
 
 
 def get_tx(sig):
-    return rpc("getTransaction", [sig, {"maxSupportedTransactionVersion": 0, "commitment": "confirmed"}])
+    return rpc("getTransaction", [sig, {"maxSupportedTransactionVersion": 1, "commitment": "confirmed"}])
 
 
 def vault_history(vault, slot0, max_pages=8):

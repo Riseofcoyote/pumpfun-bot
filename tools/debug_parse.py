@@ -9,7 +9,7 @@ for w in W:
     sigs = cw.rpc("getSignaturesForAddress", [w, {"limit": 12}]) or []
     print("=== ", w)
     for s in sigs:
-        tx = cw.rpc("getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 0, "encoding": "json"}])
+        tx = cw.rpc("getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 1, "encoding": "json"}])
         if not tx:
             print("  no tx"); continue
         meta = tx["meta"]; msg = tx["transaction"]["message"]

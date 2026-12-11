@@ -58,7 +58,7 @@ def traded_mints(wallet: str, since: int) -> dict[str, dict]:
         if s.get("err"):
             continue
         tx = rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed",
-                                                     "maxSupportedTransactionVersion": 0}])
+                                                     "maxSupportedTransactionVersion": 1}])
         time.sleep(0.3)
         if not tx:
             continue

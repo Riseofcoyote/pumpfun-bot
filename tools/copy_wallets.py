@@ -157,7 +157,7 @@ def wallet_history(wallet, solusd):
         return None, len(sigs), span  # over 60 tx an hour: a bot, no need to parse
     events = []
     for s in sigs:
-        tx = rpc("getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 0, "encoding": "json"}])
+        tx = rpc("getTransaction", [s["signature"], {"maxSupportedTransactionVersion": 1, "encoding": "json"}])
         if not tx:
             continue
         r = parse_tx(tx, wallet, solusd)
