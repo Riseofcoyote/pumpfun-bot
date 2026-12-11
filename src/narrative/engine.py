@@ -271,6 +271,17 @@ DIP_COST_SIDE = 0.006  # established pools; the live PREDICT round trip cost ~0.
 YOUNG_MAX_AGE_H = 1.0
 YOUNG_PER_ROUND = 2
 SPIKE_CONFIRM = 3
+# A pool whose DexScreener liquidity falls below this share of the entry reading,
+# or below LIQ_FLOOR_USD, on LIQ_PULLED_READS reads in a row was pulled: the
+# position is marked a total loss. A constant-product pool keeps about a quarter
+# of its liquidity after a 94% price fall, so a real crash rarely trips this.
+LIQ_PULLED_SHARE = 0.25
+LIQ_FLOOR_USD = 2_000
+LIQ_PULLED_READS = 3
+# Rows written before this, by a build that accepted upward jumps from pools with
+# no trades, are left out of the report when they end the hour frozen at a peak
+# of 1.5x or more: a dead pool's last print, not a price anyone could sell at.
+FROZEN_FIX_UTC = "2026-12-11T04:00:00Z"
 FARM_SEED_SYMBOLS = {"XTEN", "PREDICT"}
 FARM_SEARCH_EVERY = 600
 FARM_MIN_AGE_H = 1.0
@@ -295,6 +306,17 @@ def farm_rule(rec: dict) -> bool:
         and abs(pc["m5"]) <= 0.025 and 1.0 <= bs <= 1.25
         and rec.get("quote_is_sol", True)
     )
+
+
+def frozen_at_peak(r: dict) -> bool:
+    """True for a pre-fix pool row whose hour ended exactly at a peak of 1.5x or more."""
+    if r.get("time_utc", "") >= FROZEN_FIX_UTC or r.get("px_src") != "pool":
+        return False
+    try:
+        peak, m60 = float(r["peak_mult"]), float(r["mult_m60"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return peak >= 1.5 and abs(m60 / peak - 1) < 0.003
 
 
 RESULT_FIELDS = [
@@ -721,6 +743,10 @@ class Narrative:
         q = feeds.quotes({pool: mint}).get(pool)
         return q["price"] if q else None
 
+    def pool_quote(self, pool: str, mint: str) -> dict | None:
+        """Price, liquidity (USD) and 5-minute buy/sell counts; None if DexScreener has no pair."""
+        return feeds.quotes({pool: mint}).get(pool)
+
     async def _track(self, kind: str, meta: dict) -> None:
         mint = meta.get("mint")
         if not mint:
@@ -731,8 +757,11 @@ class Narrative:
         entry_px = None
         curve_addr = meta.get("curve")
         pool = meta.get("pool")
+        liq0 = 0.0
         if pool:
-            entry_px = await asyncio.to_thread(self.pool_price, pool, mint)
+            q0 = await asyncio.to_thread(self.pool_quote, pool, mint)
+            entry_px = q0["price"] if q0 else None
+            liq0 = q0["liq"] if q0 else 0.0
             meta["px_src"] = "pool"
             if not entry_px:
                 self.stats["unpriced"] += 1
@@ -768,6 +797,7 @@ class Narrative:
         self.open.append(p)
         p.mark(first)
         fails = 0
+        pulled_reads = 0
         long = bool(meta.get("long"))
         if long:
             limit = max(meta.get("exit_after_s") or TRACK_SECONDS, 60)
@@ -794,10 +824,22 @@ class Narrative:
                         p.meta["graduated"] = True
                         mult = p.last
             else:
+                q = None
                 if pool:
-                    px = await asyncio.to_thread(self.pool_price, pool, mint)
+                    q = await asyncio.to_thread(self.pool_quote, pool, mint)
+                    px = q["price"] if q else None
                 else:
                     px = (await asyncio.to_thread(feeds.jup_prices, [mint])).get(mint)
+                if q and liq0 > 0:
+                    if q["liq"] < max(LIQ_FLOOR_USD, LIQ_PULLED_SHARE * liq0):
+                        pulled_reads += 1
+                        if pulled_reads >= LIQ_PULLED_READS:
+                            p.meta["lost_price"] = True
+                            self.stats["liq_pulled"] += 1
+                            p.mark(0.0)
+                            break
+                        continue
+                    pulled_reads = 0
                 if px:
                     base = p.meta.get("grad_base", (1 - meta.get("cost_side", GRAD_SIDE + LATENCY)) ** 2)
                     mult = base * px / entry_px
@@ -805,6 +847,13 @@ class Narrative:
                     if mult > MAX_MULT:
                         self.stats["price_over_cap"] += 1
                         mult = None  # not a fill a 0.2 SOL position could get in an hour
+                    elif q and mult > 3 * p.last and q["buys_m5"] + q["sells_m5"] == 0:
+                        # An upward jump with no trades in the last 5 minutes is a dead
+                        # pool's stale print: hold it unconfirmed, without counting a
+                        # failed read, until trades show the price is real.
+                        self.stats["spike_no_trades"] += 1
+                        p.meta.pop("spike", None)
+                        continue
                     elif p.last > 0 and (mult > 3 * p.last or mult < p.last / 3):
                         # A jump must repeat on SPIKE_CONFIRM reads in a row before it counts.
                         pend, seen = p.meta.get("spike", (None, 0))
@@ -907,6 +956,7 @@ class Narrative:
         by = defaultdict(list)
         amm_kinds = {"leader", "leader_any", "leader_vol", "vol_any", "farm_relaunch", "farm_first",
                      "young_listed"}
+        frozen = 0
         for r in self.done:
             if r["kind"] in amm_kinds and not r.get("px_src"):
                 continue  # priced from Jupiter before pool pricing; stale prints looked like holds
@@ -915,6 +965,9 @@ class Narrative:
                     continue  # a bad print from before the 50x cap
             except ValueError:
                 pass
+            if r["kind"] in amm_kinds and frozen_at_peak(r):
+                frozen += 1
+                continue
             by[r["kind"]].append(r)
         for kind in ("farm_relaunch", "farm_first", "farm_hold", "leader", "leader_any", "leader_vol", "vol_any",
                      "cold", "control",
@@ -951,9 +1004,11 @@ class Narrative:
                 f"exits {dict(Counter(r['long_why'] for r in fh))}"
             )
         lines.append("  (* retired; history only. Trending-coin rows count only pool-priced trades.)")
+        lines.append(f"  ({frozen} older pool trades left out: they ended the hour frozen at a peak of 1.5x+,"
+                     " a dead pool's last print)")
         th_rows = defaultdict(list)
         for r in self.done:
-            if r["kind"] in ("leader", "leader_vol") and r["theme"]:
+            if r["kind"] in ("leader", "leader_vol") and r["theme"] and not frozen_at_peak(r):
                 th_rows[r["theme"]].append(float(r["trail_net"]))
         if th_rows:
             lines.append("\nBy theme (leader + leader_vol), trail exit mean / n:")
