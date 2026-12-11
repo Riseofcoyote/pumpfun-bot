@@ -36,6 +36,7 @@ URL = "https://raw.githubusercontent.com/Erin-Blockchain/solana-pumpfun-launches
 SIDE_COST = 0.0125 + 0.015 + 0.004
 N_REPLAY = int(os.environ.get("N_REPLAY", "160"))
 random.seed(7)
+SHARD = int(os.environ.get("SHARD", "-1"))
 
 raw = urllib.request.urlopen(urllib.request.Request(URL, headers={"User-Agent": "curl/8"}), timeout=120).read()
 rows = list(csv.DictReader(io.StringIO(raw.decode())))
@@ -197,8 +198,16 @@ RULES = {"hold 5 h": (None, None, None), "+100% / -50%": (1.0, -0.5, None),
          "3x / -50%": (2.0, -0.5, None), "sell after 60 min": (None, None, 3600)}
 
 top = [i for i in te if coh[i]["_score"] >= 80]
-rnd = random.sample(te, min(N_REPLAY, len(te)))
-top = random.sample(top, min(N_REPLAY, len(top)))
+if SHARD >= 0:
+    rte, rtop = te[:], top[:]
+    random.Random(99).shuffle(rte)
+    random.Random(99).shuffle(rtop)
+    rnd = rte[SHARD * N_REPLAY:(SHARD + 1) * N_REPLAY]
+    top = rtop[SHARD * N_REPLAY:(SHARD + 1) * N_REPLAY]
+else:
+    rnd = random.sample(te, min(N_REPLAY, len(te)))
+    top = random.sample(top, min(N_REPLAY, len(top)))
+per = {}
 res = {}
 t0 = time.time()
 for grp, idx in (("lookalike 80+", top), ("random in band", rnd)):
@@ -219,7 +228,9 @@ for grp, idx in (("lookalike 80+", top), ("random in band", rnd)):
             for dl in (60, 120):
                 m = trade(bs, lt + 900 + dl, rule)
                 if m is not None:
-                    res[grp][(rk, dl)].append(m * (1 - SIDE_COST) * (1 - SIDE_COST) - 1)
+                    v = m * (1 - SIDE_COST) * (1 - SIDE_COST) - 1
+                    res[grp][(rk, dl)].append(v)
+                    per.setdefault(grp, {}).setdefault(r["token"], {})[f"{rk}|{dl}"] = round(v, 4)
         if n % 20 == 0:
             print(f"  {grp}: {n}/{len(idx)} coins, {got} with candles, {int(time.time()-t0)} s", flush=True)
     print(f"{grp}: {got} of {len(idx)} coins had usable candles", flush=True)
@@ -246,3 +257,4 @@ for rk in RULES:
                   flush=True)
             summary[f"{rk}|{dl}|{grp}"] = [len(xs), round(mean, 4), round(lo, 4), round(hi, 4), round(win, 3)]
 print("SUMMARY " + json.dumps(summary), flush=True)
+print("TRADES " + json.dumps(per), flush=True)
