@@ -25,13 +25,14 @@ GROUPS = [
 
 
 def run(group):
+    wallets = group if isinstance(group, dict) else GROUPS[group]
     d = tempfile.mkdtemp(prefix="grader_")
     subprocess.run(["git", "init", "-q", d], check=True)
     subprocess.run(["git", "-C", d, "fetch", "-q", "--depth", "1", REPO, COMMIT], check=True)
     subprocess.run(["git", "-C", d, "checkout", "-q", "FETCH_HEAD"], check=True)
     head = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     assert head == COMMIT, head
-    for name, w in GROUPS[group].items():
+    for name, w in wallets.items():
         print(f"\n######## {name}", flush=True)
         r = subprocess.run([sys.executable, "-m", "wallet_grader", w, "--max-tx", os.environ.get("MAX_TX", "500"),
                             "--market-prices", "--copy-size-sol", "0.25"],
