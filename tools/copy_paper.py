@@ -23,8 +23,10 @@ RPC = os.environ.get("RPC_URL", "https://solana-rpc.publicnode.com")
 RPC_FALLBACK = "https://api.mainnet-beta.solana.com"
 WALLETS = [
     "Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q",
-    "68wNYWFaWijcbKgPdURfDPSZD4kRzNGP7kJopchm2HA4",
-    "8KJTD7qM1L2btnjd2mYcnXBXP1AcrnPuw6XZJ3Zh3FxG",
+    # Dec 12 03:32Z: Rock said "Swap them": 68wNYWFa and 8KJTD7qM (grader: not worth copying) out,
+    # 29Ta7qie (grader MIXED 69) and GkqnbJYm (grader MIXED 63) in. New ones start from the last 26 h.
+    "29Ta7qiewTiDcfirDiBhCAhmk1DfFKTH3tEhCt5h4G61",
+    "GkqnbJYmDKpMRxELdbRuGqMkGgPm1DbnFzLE1v5yLJ6E",
     "ApEGuiswTn6o6p79AUUbN574GzQaq3biq1is6Lddqq3",  # added Dec 10 19:10Z: GMGN 30D smart money, ~0.3 SOL buys, ~99 tx/day
 ]
 START = int(os.environ.get("START_TS", "1796922000"))  # 2026-12-10T17:00:00Z
