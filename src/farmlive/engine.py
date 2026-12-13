@@ -145,6 +145,35 @@ class Chain:
         logger.warning(f"[send] rejected: {str(doc)[:300]}")
         return None
 
+    def sol_delta(self, sig: str | None, owner: str) -> float | None:
+        """owner's SOL change in transaction sig, network fee included; None if unreadable.
+
+        Other traders share this wallet, so a balance read before and after a swap
+        would count their trades as this one's.
+        """
+        if not sig:
+            return None
+        for wait in (0, 2, 4, 8):
+            time.sleep(wait)
+            doc = self.call("getTransaction", [sig, {"encoding": "json", "commitment": "confirmed",
+                                                     "maxSupportedTransactionVersion": 1}])
+            tx = (doc or {}).get("result")
+            if not tx:
+                continue
+            meta = tx.get("meta") or {}
+            msg = (tx.get("transaction") or {}).get("message") or {}
+            keys = [k if isinstance(k, str) else k.get("pubkey") for k in msg.get("accountKeys") or []]
+            if owner not in keys:
+                return None
+            i = keys.index(owner)
+            delta = meta["postBalances"][i] - meta["preBalances"][i]
+            for side, sign in (("preTokenBalances", -1), ("postTokenBalances", 1)):
+                for b in meta.get(side) or []:
+                    if b.get("owner") == owner and b.get("mint") == SOL_MINT:
+                        delta += sign * int(b["uiTokenAmount"]["amount"])
+            return delta / 1e9
+        return None
+
     def status(self, sig: str) -> str:
         """SUCCESS, REVERTED or UNCONFIRMED."""
         doc = self.call("getSignatureStatuses", [[sig], {"searchTransactionHistory": True}])
@@ -323,7 +352,9 @@ class FarmLive:
             sol_before = self.chain.sol_balance(self.owner) or 0
             sig, status = self.swap(q)
             sol_after = self.chain.sol_balance(self.owner) or 0
-            got = (sol_after - sol_before) / 1e9
+            got = self.chain.sol_delta(sig, self.owner) if status == "SUCCESS" else None
+            if got is None:
+                got = (sol_after - sol_before) / 1e9
             left = self.chain.token_balance(self.owner, mint)
             self.log_trade({"action": "sell", "symbol": sym, "mint": mint, "sol": round(got, 6),
                             "tokens": amount, "sig": sig or "", "status": status,

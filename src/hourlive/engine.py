@@ -35,9 +35,11 @@ bought (its Jupiter record, pool, round) beside what it looks like now, and
 appends both to rugs.jsonl. Buying resumes only once HOURLIVE_RESUME_AFTER_RUG
 names that coin's mint; the open position and stranded coins still exit.
 
-Buying stops for good once the wallet is HOURLIVE_MAX_LOSS_SOL below the
-balance it had when this strategy first started (kept in state.json); open
-positions still exit normally.
+Buying stops for good once this strategy's own P&L is HOURLIVE_MAX_LOSS_SOL or
+worse: SOL from its sells minus SOL into its buys in trades.csv, with the open
+position's cost added back (a stranded coin counts as lost). Open positions still
+exit normally. It does not read the wallet balance, which the copy trader and
+Rock's hand trades also move.
 
 Swaps, signing and confirmation are farmlive's (Jupiter v0 transactions, plan
 RPC). Env: HOURLIVE_DATA_DIR, HOURLIVE_ENABLED ("1" trades real funds,
@@ -548,6 +550,25 @@ class HourLive(fl.FarmLive):
                                        "cost_sol": float(b["sol"]), "t0": 0.0}
                 logger.warning(f"[stranded] re-adopted {b['symbol']} {mint}; selling it next round")
 
+    def own_pnl(self) -> float:
+        """This strategy's SOL P&L from its ledger, open position at cost; stranded coins lost."""
+        pnl = 0.0
+        path = DATA / "trades.csv"
+        if path.exists():
+            with path.open() as f:
+                for r in csv.DictReader(f):
+                    try:
+                        sol = float(r.get("sol") or 0)
+                    except ValueError:
+                        continue
+                    if r.get("action") == "buy" and r.get("status") == "SUCCESS":
+                        pnl -= sol
+                    elif r.get("action") == "adopted":
+                        pnl -= sol
+                    elif r.get("action") == "sell" and r.get("status") != "PAPER":
+                        pnl += sol
+        return pnl + sum(p["cost_sol"] for p in self.positions.values())
+
     def save(self) -> None:
         st = {"positions": self.positions, "round_start": self.round_start,
               "baseline_sol": self.baseline_sol, "halted": self.halted,
@@ -659,12 +680,12 @@ class HourLive(fl.FarmLive):
         if not ENABLED and self.paper_pnl <= -MAX_LOSS_SOL:
             logger.warning(f"[paper] total {self.paper_pnl:+.4f} SOL is past the {MAX_LOSS_SOL} SOL loss "
                            "limit; live would have halted, paper keeps trading")
-        if ENABLED and bal is not None and self.baseline_sol is not None \
-                and bal / 1e9 <= self.baseline_sol - MAX_LOSS_SOL:
+        own = self.own_pnl() if ENABLED else 0.0
+        if ENABLED and own <= -MAX_LOSS_SOL:
             self.halted = True
             self.save()
-            logger.warning(f"[halt] balance {bal / 1e9:.4f} SOL is {MAX_LOSS_SOL} below the "
-                           f"start {self.baseline_sol:.4f}; no more buys")
+            logger.warning(f"[halt] hourly P&L {own:+.4f} SOL reached the -{MAX_LOSS_SOL} limit; "
+                           "no more buys")
             return
         snap = feeds.discover()
         if not any(any(k in r.get("ranks", {}) for k in TREND_KEYS) for r in (snap or {}).values()):
@@ -710,7 +731,7 @@ class HourLive(fl.FarmLive):
         shown = "unknown" if bal is None else f"{bal / 1e9:.4f}"
         logger.warning(f"hourlive {'LIVE' if ENABLED else 'PAPER'} paper total {self.paper_pnl:+.4f} wallet {self.owner} "
                        f"balance {shown} SOL size {SIZE_SOL} max loss {MAX_LOSS_SOL} "
-                       f"baseline {self.baseline_sol} open {len(self.positions)} halted {self.halted} "
+                       f"own P&L {self.own_pnl():+.4f} open {len(self.positions)} halted {self.halted} "
                        f"stranded {[p['symbol'] for p in self.stranded.values()]} "
                        f"limbo {self.limbo['symbol'] if self.limbo else None} "
                        f"rug pause {self.rug_pause['symbol'] if self.rug_pause else None}")

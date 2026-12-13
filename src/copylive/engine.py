@@ -1,0 +1,905 @@
+"""Live copy trader: mirror one wallet's pump.fun / PumpSwap trades (Rock's go-live, Dec 13).
+
+Follows COPYLIVE_WALLET only. Each pump.fun or PumpSwap buy it makes is copied with
+SIZE_SOL of the same coin through Jupiter, including repeat buys of a coin we hold.
+A buy is skipped when the quote's price per token is more than SLIPPAGE_BPS worse
+than the leader's own fill (the swap carries the same slippage cap). Each sell it
+makes sells the same share of our position; a sell of FULL_EXIT_SHARE or more of
+its holding sells all of ours. Its sells are copied whatever venue they go through.
+
+Limits on new buys: at most MAX_COINS different coins open (a repeat buy of a coin
+already held is allowed at the cap), at most MAX_EXPOSURE_SOL of cost in open
+copies, and none for the rest of the UTC day once that day's realized copy P&L is
+DAILY_LOSS_SOL or worse. Sells always run. A position whose Jupiter sell quote is
+at or below (1 - CRASH) of its remaining cost on two checks in a row is sold whole.
+A buy needs SIZE_SOL + RESERVE_SOL in the wallet, which it shares with the hourly
+trader, so the hourly round keeps its stake.
+
+Every fill is read back from its own transaction, not from wallet balance changes,
+because the hourly trader (and Rock's hand trades) move SOL in the same wallet.
+copies.csv logs each copy: mint, our price, the leader's price, the gap between the
+two, delay in seconds (our block time minus theirs) and realized SOL P&L. closed.csv
+gets one row per coin once fully sold. After a full exit the empty token account is
+closed, which refunds its ~0.002 SOL rent.
+
+The leader is polled every POLL_S seconds with getSignaturesForAddress. On a
+restart, buys older than STALE_BUY_S are not copied; sells still are.
+
+Env: COPYLIVE_DATA_DIR, COPYLIVE_ENABLED ("1" trades real funds; anything else
+paper-trades at Jupiter's quote and never loads the key), COPYLIVE_WALLET,
+SOLANA_PRIVATE_KEY, SOLANA_NODE_RPC_ENDPOINT.
+"""
+
+from __future__ import annotations
+
+import base64
+import csv
+import json
+import logging
+import logging.handlers
+import os
+import sys
+import time
+from pathlib import Path
+
+from solders.hash import Hash
+from solders.instruction import AccountMeta, Instruction
+from solders.message import MessageV0
+from solders.pubkey import Pubkey
+from solders.transaction import VersionedTransaction
+
+import farmlive.engine as fl
+from utils.logger import install_secret_redaction
+
+DATA = Path(os.environ.get("COPYLIVE_DATA_DIR", "trades/copylive"))
+ENABLED = os.environ.get("COPYLIVE_ENABLED") == "1"
+LEADER = os.environ.get(
+    "COPYLIVE_WALLET", "Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q"
+).strip()
+SIZE_SOL = float(os.environ.get("COPYLIVE_SIZE_SOL", "0.25"))
+SLIPPAGE_BPS = 1500
+MAX_COINS = 10
+MAX_EXPOSURE_SOL = 4.0
+DAILY_LOSS_SOL = 1.5
+CRASH = 0.80
+CRASH_CONFIRM = 2
+FULL_EXIT_SHARE = 0.98
+# Sell slippage per attempt; a copy exit that fails strands the position.
+SELL_SLIPPAGE_BPS = (1500, 2500, 4000)
+RESERVE_SOL = 0.30
+POLL_S = 1.0
+CRASH_CHECK_S = 60
+STALE_BUY_S = 120
+# The paper test ignored leader swaps under this size; buys still are, sells of a held coin are not.
+MIN_LEADER_SOL = 0.01
+# A leader signature whose transaction cannot be read yet is retried this long.
+TX_WAIT_S = 30
+LIMBO_S = 900
+PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
+PUMP_AMM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
+WSOL = fl.SOL_MINT
+USD_MINTS = {
+    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+}
+
+logger = logging.getLogger("copylive")
+
+
+def keys_of(tx: dict) -> list[str]:
+    """Account keys of a getTransaction (json encoding) result, lookup-table keys included."""
+    msg = (tx.get("transaction") or {}).get("message") or {}
+    ks = [
+        k if isinstance(k, str) else k.get("pubkey")
+        for k in msg.get("accountKeys") or []
+    ]
+    la = (tx.get("meta") or {}).get("loadedAddresses") or {}
+    return ks + (la.get("writable") or []) + (la.get("readonly") or [])
+
+
+def wallet_delta(tx: dict, wallet: str, with_fee: bool = False) -> dict | None:
+    """The wallet's side of a transaction; None if it failed or the wallet is not in it.
+
+    Returns sol (SOL change, WSOL folded in; the network fee left out unless
+    with_fee), tokens {mint: ui change} (USD stables dropped), pre {mint: ui
+    balance before}, raw {mint: raw-unit change} and decimals {mint: int}.
+    """
+    meta = tx.get("meta") or {}
+    if meta.get("err") is not None:
+        return None
+    ks = keys_of(tx)
+    if wallet not in ks:
+        return None
+    i = ks.index(wallet)
+    sol = (meta["postBalances"][i] - meta["preBalances"][i]) / 1e9
+    if i == 0 and not with_fee:
+        sol += meta.get("fee", 0) / 1e9
+    tok: dict[str, float] = {}
+    raw: dict[str, int] = {}
+    pre: dict[str, float] = {}
+    dec: dict[str, int] = {}
+    for side, sign in (("preTokenBalances", -1), ("postTokenBalances", 1)):
+        for b in meta.get(side) or []:
+            if b.get("owner") != wallet:
+                continue
+            m, amt = b["mint"], b["uiTokenAmount"]
+            tok[m] = tok.get(m, 0.0) + sign * float(amt.get("uiAmountString") or 0)
+            raw[m] = raw.get(m, 0) + sign * int(amt.get("amount") or 0)
+            dec[m] = int(amt.get("decimals", 0))
+            if sign < 0:
+                pre[m] = pre.get(m, 0.0) + float(amt.get("uiAmountString") or 0)
+    sol += tok.pop(WSOL, 0.0)
+    raw.pop(WSOL, None)
+    for m in USD_MINTS:
+        tok.pop(m, None)
+        raw.pop(m, None)
+    tok = {m: d for m, d in tok.items() if abs(d) > 1e-12}
+    return {"sol": sol, "tokens": tok, "pre": pre, "raw": raw, "decimals": dec}
+
+
+def dex_of(tx: dict) -> str:
+    ks = set(keys_of(tx))
+    return "pumpfun" if PUMP in ks else "pumpswap" if PUMP_AMM in ks else "other"
+
+
+def leader_trade(tx: dict, wallet: str) -> dict | None:
+    """A single-coin SOL swap by wallet: side, mint, sol, tokens, share sold, price; else None."""
+    d = wallet_delta(tx, wallet)
+    if not d or len(d["tokens"]) != 1:
+        return None
+    mint, dtok = next(iter(d["tokens"].items()))
+    sol = d["sol"]
+    if dtok > 0 and sol < 0:
+        side = "buy"
+    elif dtok < 0 and sol > 0:
+        side = "sell"
+    else:
+        return None
+    pre = d["pre"].get(mint, 0.0)
+    share = 1.0 if pre <= 0 else min(1.0, abs(dtok) / pre)
+    return {
+        "side": side,
+        "mint": mint,
+        "sol": abs(sol),
+        "tokens": abs(dtok),
+        "share": share,
+        "price": abs(sol) / abs(dtok),
+        "decimals": d["decimals"].get(mint),
+        "dex": dex_of(tx),
+        "ts": tx.get("blockTime"),
+    }
+
+
+def utc_day(ts: float) -> str:
+    return time.strftime("%Y-%m-%d", time.gmtime(ts))
+
+
+class CopyLive(fl.FarmLive):
+    def __init__(self, kp) -> None:  # noqa: ANN001
+        super().__init__(kp)
+        self.cursor: str | None = None
+        self.queue: list[
+            dict
+        ] = []  # leader signatures seen, oldest first, not yet handled
+        self.positions: dict[str, dict] = {}
+        self.limbo: dict[str, dict] = {}  # our sig -> unconfirmed buy
+        self.day = utc_day(time.time())
+        self.day_pnl = 0.0
+        self.total_pnl = 0.0
+        self.last_crash_check = 0.0
+
+    # ----- state
+    def load(self) -> None:
+        p = DATA / "state.json"
+        if p.exists():
+            st = json.loads(p.read_text())
+            self.cursor = st.get("cursor")
+            self.positions = st.get("positions", {})
+            self.limbo = st.get("limbo", {})
+            self.day = st.get("day", self.day)
+            self.day_pnl = st.get("day_pnl", 0.0)
+            self.total_pnl = st.get("total_pnl", 0.0)
+        self.roll_day(time.time())
+
+    def save(self) -> None:
+        st = {
+            "cursor": self.cursor,
+            "positions": self.positions,
+            "limbo": self.limbo,
+            "day": self.day,
+            "day_pnl": self.day_pnl,
+            "total_pnl": self.total_pnl,
+        }
+        tmp = DATA / "state.json.tmp"
+        tmp.write_text(json.dumps(st, indent=1))
+        tmp.replace(DATA / "state.json")
+
+    def log_copy(self, row: dict) -> None:
+        self._csv(
+            "copies.csv",
+            [
+                "time_utc",
+                "action",
+                "mint",
+                "status",
+                "sol",
+                "tokens",
+                "our_price",
+                "leader_price",
+                "vs_leader",
+                "delay_s",
+                "pnl_sol",
+                "day_pnl_sol",
+                "our_sig",
+                "leader_sig",
+                "note",
+            ],
+            row,
+        )
+
+    def log_closed(self, row: dict) -> None:
+        self._csv(
+            "closed.csv",
+            [
+                "time_utc",
+                "mint",
+                "opened_utc",
+                "buys",
+                "bought_sol",
+                "sold_sol",
+                "avg_buy_price",
+                "avg_sell_price",
+                "leader_avg_buy",
+                "leader_avg_sell",
+                "avg_delay_s",
+                "profit_sol",
+                "why",
+            ],
+            row,
+        )
+
+    def _csv(self, name: str, fields: list[str], row: dict) -> None:
+        path = DATA / name
+        new = not path.exists()
+        with path.open("a", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore", restval="")
+            if new:
+                w.writeheader()
+            w.writerow(
+                {"time_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())} | row
+            )
+
+    # ----- limits
+    def roll_day(self, now: float) -> None:
+        if utc_day(now) != self.day:
+            if self.day_pnl <= -DAILY_LOSS_SOL:
+                logger.warning(f"[day] new UTC day; the {self.day} loss halt is lifted")
+            self.day, self.day_pnl = utc_day(now), 0.0
+            self.save()
+
+    def exposure(self) -> float:
+        return sum(p["cost_sol"] for p in self.positions.values()) + sum(
+            b["sol"] for b in self.limbo.values()
+        )
+
+    def buy_block(self, mint: str) -> str | None:
+        """Why a copy buy of mint may not go ahead now; None when it may."""
+        if self.day_pnl <= -DAILY_LOSS_SOL:
+            return f"day's copy P&L {self.day_pnl:+.4f} SOL hit the -{DAILY_LOSS_SOL} limit"
+        held = set(self.positions) | {b["mint"] for b in self.limbo.values()}
+        if mint not in held and len(held) >= MAX_COINS:
+            return f"{len(held)} coins open (max {MAX_COINS})"
+        if self.exposure() + SIZE_SOL > MAX_EXPOSURE_SOL + 1e-9:
+            return f"open copies {self.exposure():.2f} SOL + {SIZE_SOL} would pass {MAX_EXPOSURE_SOL}"
+        return None
+
+    def book(self, pnl: float) -> None:
+        self.roll_day(time.time())
+        self.day_pnl += pnl
+        self.total_pnl += pnl
+        if self.day_pnl <= -DAILY_LOSS_SOL:
+            logger.warning(
+                f"[halt] copy P&L today {self.day_pnl:+.4f} SOL; no new copy buys "
+                "until 00:00 UTC, sells continue"
+            )
+
+    # ----- chain
+    def get_tx(self, sig: str) -> dict | None:
+        doc = self.chain.call(
+            "getTransaction",
+            [
+                sig,
+                {
+                    "encoding": "json",
+                    "commitment": "confirmed",
+                    "maxSupportedTransactionVersion": 1,
+                },
+            ],
+        )
+        return (doc or {}).get("result")
+
+    def our_fill(self, sig: str | None, mint: str, tries: int = 10) -> dict | None:
+        """Our side of our own swap, from its transaction; None if unreadable or failed."""
+        if not sig or not self.owner:
+            return None
+        for i in range(tries):
+            tx = self.get_tx(sig)
+            if tx:
+                d = wallet_delta(tx, self.owner, with_fee=True)
+                if not d:
+                    return None
+                return {
+                    "sol": d["sol"],
+                    "raw": d["raw"].get(mint, 0),
+                    "ui": d["tokens"].get(mint, 0.0),
+                    "ts": tx.get("blockTime"),
+                }
+            time.sleep(2 if i < 5 else 4)
+        return None
+
+    def new_leader_sigs(self) -> list[dict]:
+        """Leader signatures after the cursor, oldest first; [] when the read fails."""
+        out: list[dict] = []
+        before = None
+        for _ in range(5):
+            opts: dict = {"limit": 100, "commitment": "confirmed"}
+            if self.cursor:
+                opts["until"] = self.cursor
+            if before:
+                opts["before"] = before
+            doc = self.chain.call("getSignaturesForAddress", [LEADER, opts])
+            page = (doc or {}).get("result")
+            if page is None:
+                return []
+            out += page
+            if len(page) < 100 or not self.cursor:
+                break
+            before = page[-1]["signature"]
+        return list(reversed(out))
+
+    # ----- trading
+    def leader_buy(self, lt: dict, sig: str, now: float) -> None:
+        mint = lt["mint"]
+        if lt["dex"] not in ("pumpfun", "pumpswap"):
+            logger.info(
+                f"[skip] leader buy of {mint} on {lt['dex']}, not pump.fun/PumpSwap"
+            )
+            return
+        if lt["sol"] < MIN_LEADER_SOL:
+            return
+        if lt["ts"] and now - lt["ts"] > STALE_BUY_S:
+            logger.warning(
+                f"[skip] leader buy of {mint} is {now - lt['ts']:.0f}s old; not copying"
+            )
+            self.log_copy(
+                {
+                    "action": "skip",
+                    "mint": mint,
+                    "leader_sig": sig,
+                    "leader_price": lt["price"],
+                    "note": f"stale {now - lt['ts']:.0f}s",
+                }
+            )
+            return
+        why = self.buy_block(mint)
+        if why:
+            logger.warning(f"[skip] {mint}: {why}")
+            self.log_copy(
+                {
+                    "action": "skip",
+                    "mint": mint,
+                    "leader_sig": sig,
+                    "leader_price": lt["price"],
+                    "note": why,
+                }
+            )
+            return
+        if lt["decimals"] is None:
+            logger.warning(f"[skip] {mint}: decimals unknown")
+            return
+        if ENABLED:
+            bal = self.chain.sol_balance(self.owner)
+            if bal is None or bal / 1e9 < SIZE_SOL + RESERVE_SOL:
+                shown = "unreadable" if bal is None else f"{bal / 1e9:.4f}"
+                logger.warning(
+                    f"[skip] {mint}: wallet {shown} SOL is under {SIZE_SOL + RESERVE_SOL}"
+                )
+                self.log_copy(
+                    {
+                        "action": "skip",
+                        "mint": mint,
+                        "leader_sig": sig,
+                        "leader_price": lt["price"],
+                        "note": f"wallet {shown} SOL",
+                    }
+                )
+                return
+        lamports = int(SIZE_SOL * 1e9)
+        q = self.quote(WSOL, mint, lamports, SLIPPAGE_BPS)
+        if not q:
+            self.log_copy(
+                {
+                    "action": "skip",
+                    "mint": mint,
+                    "leader_sig": sig,
+                    "leader_price": lt["price"],
+                    "note": "no Jupiter quote",
+                }
+            )
+            return
+        q_price = SIZE_SOL / (int(q["outAmount"]) / 10 ** lt["decimals"])
+        gap = q_price / lt["price"] - 1
+        if gap > SLIPPAGE_BPS / 1e4:
+            logger.warning(
+                f"[skip] {mint}: quote {q_price:.3e} is {gap:+.1%} vs leader {lt['price']:.3e}"
+            )
+            self.log_copy(
+                {
+                    "action": "skip",
+                    "mint": mint,
+                    "leader_sig": sig,
+                    "our_price": q_price,
+                    "leader_price": lt["price"],
+                    "vs_leader": round(gap, 4),
+                    "note": f"quote {gap:+.1%} worse than {SLIPPAGE_BPS / 100:.0f}% limit",
+                }
+            )
+            return
+        if not ENABLED:
+            fill = {
+                "sol": -SIZE_SOL,
+                "raw": int(q["outAmount"]),
+                "ui": int(q["outAmount"]) / 10 ** lt["decimals"],
+                "ts": time.time(),
+            }
+            self.add_fill(mint, lt, sig, None, "PAPER", fill)
+            return
+        sig_ours, status = self.swap(q)
+        fill = (
+            self.our_fill(sig_ours, mint) if sig_ours and status != "REVERTED" else None
+        )
+        if fill and fill["raw"] > 0:
+            self.add_fill(mint, lt, sig, sig_ours, "SUCCESS", fill)
+        elif sig_ours and status == "UNCONFIRMED" and fill is None:
+            self.limbo[sig_ours] = {
+                "mint": mint,
+                "sol": SIZE_SOL,
+                "t": time.time(),
+                "leader_sig": sig,
+                "leader_price": lt["price"],
+                "leader_ts": lt["ts"],
+                "decimals": lt["decimals"],
+            }
+            logger.warning(f"[limbo] buy of {mint} unconfirmed; re-checking {sig_ours}")
+            self.save()
+        else:
+            self.log_copy(
+                {
+                    "action": "buy",
+                    "mint": mint,
+                    "status": status,
+                    "our_sig": sig_ours or "",
+                    "leader_sig": sig,
+                    "leader_price": lt["price"],
+                    "note": "buy failed",
+                }
+            )
+            logger.warning(f"[buy] {mint} failed: {status} {sig_ours}")
+
+    def add_fill(
+        self,
+        mint: str,
+        lt: dict,
+        leader_sig: str,
+        our_sig: str | None,
+        status: str,
+        fill: dict,
+    ) -> None:
+        """Book a landed buy into the coin's position."""
+        cost = -fill["sol"]
+        price = cost / fill["ui"] if fill["ui"] else None
+        delay = (fill["ts"] - lt["ts"]) if fill.get("ts") and lt.get("ts") else None
+        p = self.positions.setdefault(
+            mint,
+            {
+                "mint": mint,
+                "tokens": 0,
+                "cost_sol": 0.0,
+                "bought_sol": 0.0,
+                "sold_sol": 0.0,
+                "realized": 0.0,
+                "buys": 0,
+                "leader_buy_sol": 0.0,
+                "leader_buy_tokens": 0.0,
+                "leader_sell_sol": 0.0,
+                "leader_sell_tokens": 0.0,
+                "bought_ui": 0.0,
+                "sold_ui": 0.0,
+                "delays": [],
+                "opened": time.time(),
+                "decimals": lt["decimals"],
+                "crash_hits": 0,
+            },
+        )
+        p["tokens"] += fill["raw"]
+        p["cost_sol"] += cost
+        p["bought_sol"] += cost
+        p["bought_ui"] += fill["ui"]
+        p["buys"] += 1
+        p["leader_buy_sol"] += lt["sol"]
+        p["leader_buy_tokens"] += lt["tokens"]
+        if delay is not None:
+            p["delays"].append(delay)
+        gap = (price / lt["price"] - 1) if price else None
+        self.log_copy(
+            {
+                "action": "buy",
+                "mint": mint,
+                "status": status,
+                "sol": round(cost, 6),
+                "tokens": fill["ui"],
+                "our_price": price,
+                "leader_price": lt["price"],
+                "vs_leader": None if gap is None else round(gap, 4),
+                "delay_s": delay,
+                "our_sig": our_sig or "",
+                "leader_sig": leader_sig,
+                "note": f"buy #{p['buys']} of this coin",
+            }
+        )
+        logger.warning(
+            f"[buy] {mint} {cost:.4f} SOL @ {price} ({'' if gap is None else f'{gap:+.1%} '}"
+            f"vs leader) delay {delay}s; open {len(self.positions)} "
+            f"exposure {self.exposure():.2f} SOL"
+        )
+        self.save()
+
+    def sell_share(
+        self,
+        mint: str,
+        share: float,
+        why: str,
+        leader: dict | None = None,
+        leader_sig: str = "",
+    ) -> bool:
+        """Sell share (0..1] of our position in mint; True when the sell landed."""
+        p = self.positions.get(mint)
+        if not p or p["tokens"] <= 0:
+            return False
+        full = share >= FULL_EXIT_SHARE
+        if leader:
+            p["leader_sell_sol"] += leader["sol"]
+            p["leader_sell_tokens"] += leader["tokens"]
+        for attempt, bps in enumerate(SELL_SLIPPAGE_BPS):
+            held = (
+                self.chain.token_balance(self.owner, mint) if ENABLED else p["tokens"]
+            )
+            if held is not None and held < p["tokens"]:
+                p["tokens"] = held  # sold by hand or by an unconfirmed earlier sell
+            if p["tokens"] <= 0:
+                self.finish(mint, why + " (none left)")
+                return True
+            amount = p["tokens"] if full else max(1, int(p["tokens"] * share))
+            q = self.quote(mint, WSOL, amount, bps)
+            if not q:
+                time.sleep(3)
+                continue
+            if ENABLED:
+                sig, status = self.swap(q)
+                fill = (
+                    self.our_fill(sig, mint) if sig and status != "REVERTED" else None
+                )
+                if fill and fill["raw"] < 0:
+                    sold_raw, got, ts = -fill["raw"], fill["sol"], fill["ts"]
+                    ui = -fill["ui"]
+                else:
+                    after = self.chain.token_balance(self.owner, mint)
+                    if status != "SUCCESS" or after is None or after >= p["tokens"]:
+                        logger.warning(
+                            f"[sell] {mint} attempt {attempt + 1} {status} {sig}"
+                        )
+                        time.sleep(3)
+                        continue
+                    # Landed but its transaction is unreadable: count it at the quote.
+                    sold_raw, ts = p["tokens"] - after, None
+                    got = int(q["outAmount"]) / 1e9 * sold_raw / amount
+                    ui = sold_raw / 10 ** (p.get("decimals") or 6)
+                    logger.warning(
+                        f"[sell] {mint} landed, transaction unreadable; booked at the quote"
+                    )
+            else:
+                sig, status = None, "PAPER"
+                sold_raw, got, ts = amount, int(q["outAmount"]) / 1e9, time.time()
+                ui = amount / 10 ** (p.get("decimals") or 6)
+            frac = min(1.0, sold_raw / p["tokens"])
+            basis = p["cost_sol"] * frac
+            pnl = got - basis
+            p["tokens"] -= sold_raw
+            p["cost_sol"] -= basis
+            p["sold_sol"] += got
+            p["sold_ui"] += ui
+            p["realized"] += pnl
+            self.book(pnl)
+            price = got / ui if ui else None
+            lp = leader["price"] if leader else None
+            delay = (ts - leader["ts"]) if leader and ts and leader.get("ts") else None
+            self.log_copy(
+                {
+                    "action": "sell",
+                    "mint": mint,
+                    "status": status,
+                    "sol": round(got, 6),
+                    "tokens": ui,
+                    "our_price": price,
+                    "leader_price": lp,
+                    "vs_leader": round(price / lp - 1, 4) if price and lp else None,
+                    "delay_s": delay,
+                    "pnl_sol": round(pnl, 6),
+                    "day_pnl_sol": round(self.day_pnl, 6),
+                    "our_sig": sig or "",
+                    "leader_sig": leader_sig,
+                    "note": f"{why}; sold {frac:.0%} of ours",
+                }
+            )
+            logger.warning(
+                f"[sell] {mint} {why}: {frac:.0%} for {got:.4f} SOL pnl {pnl:+.4f}; "
+                f"today {self.day_pnl:+.4f} total {self.total_pnl:+.4f}"
+            )
+            if p["tokens"] <= 0 or full:
+                self.finish(mint, why)
+            self.save()
+            return True
+        logger.warning(
+            f"[sell] {mint} {why}: gave up after {len(SELL_SLIPPAGE_BPS)} attempts"
+        )
+        self.save()
+        return False
+
+    def finish(self, mint: str, why: str) -> None:
+        """Close out a coin: closed.csv row, drop the position, refund the token account's rent."""
+        p = self.positions.pop(mint, None)
+        if not p:
+            return
+        if p["cost_sol"] > 1e-9 and p["tokens"] <= 0:
+            # Tokens left the wallet without our sell (by hand); count the rest as gone.
+            p["realized"] -= p["cost_sol"]
+            self.book(-p["cost_sol"])
+        lb, ls = p["leader_buy_tokens"], p["leader_sell_tokens"]
+        self.log_closed(
+            {
+                "mint": mint,
+                "opened_utc": time.strftime(
+                    "%Y-%m-%dT%H:%M:%SZ", time.gmtime(p["opened"])
+                ),
+                "buys": p["buys"],
+                "bought_sol": round(p["bought_sol"], 6),
+                "sold_sol": round(p["sold_sol"], 6),
+                "avg_buy_price": p["bought_sol"] / p["bought_ui"]
+                if p["bought_ui"]
+                else None,
+                "avg_sell_price": p["sold_sol"] / p["sold_ui"]
+                if p["sold_ui"]
+                else None,
+                "leader_avg_buy": p["leader_buy_sol"] / lb if lb else None,
+                "leader_avg_sell": p["leader_sell_sol"] / ls if ls else None,
+                "avg_delay_s": round(sum(p["delays"]) / len(p["delays"]), 1)
+                if p["delays"]
+                else None,
+                "profit_sol": round(p["realized"], 6),
+                "why": why,
+            }
+        )
+        logger.warning(f"[closed] {mint} profit {p['realized']:+.4f} SOL ({why})")
+        self.save()
+        if ENABLED:
+            self.close_token_account(mint)
+
+    def close_token_account(self, mint: str) -> None:
+        """Close our empty token account(s) for mint to get the rent back; failures only log."""
+        try:
+            doc = self.chain.call(
+                "getTokenAccountsByOwner",
+                [
+                    self.owner,
+                    {"mint": mint},
+                    {"encoding": "jsonParsed", "commitment": "confirmed"},
+                ],
+            )
+            accs = ((doc or {}).get("result") or {}).get("value") or []
+            owner = Pubkey.from_string(self.owner)
+            ixs = []
+            for a in accs:
+                if (
+                    int(a["account"]["data"]["parsed"]["info"]["tokenAmount"]["amount"])
+                    != 0
+                ):
+                    continue
+                ixs.append(
+                    Instruction(
+                        Pubkey.from_string(a["account"]["owner"]),
+                        bytes([9]),
+                        [
+                            AccountMeta(
+                                Pubkey.from_string(a["pubkey"]),
+                                is_signer=False,
+                                is_writable=True,
+                            ),
+                            AccountMeta(owner, is_signer=False, is_writable=True),
+                            AccountMeta(owner, is_signer=True, is_writable=False),
+                        ],
+                    )
+                )
+            if not ixs:
+                return
+            bh = self.chain.call("getLatestBlockhash", [{"commitment": "confirmed"}])
+            blockhash = Hash.from_string(bh["result"]["value"]["blockhash"])
+            msg = MessageV0.try_compile(owner, ixs, [], blockhash)
+            tx = VersionedTransaction(msg, [self.kp])
+            sig = self.chain.send(base64.b64encode(bytes(tx)).decode())
+            logger.info(f"[rent] closed {len(ixs)} empty account(s) for {mint}: {sig}")
+        except Exception as e:  # noqa: BLE001
+            logger.warning(
+                f"[rent] could not close {mint}'s token account: {type(e).__name__} {e}"
+            )
+
+    def check_limbo(self, now: float) -> None:
+        for sig, b in list(self.limbo.items()):
+            fill = self.our_fill(sig, b["mint"], tries=1)
+            if fill and fill["raw"] > 0:
+                self.limbo.pop(sig)
+                lt = {
+                    "sol": 0.0,
+                    "tokens": 0.0,
+                    "price": b["leader_price"],
+                    "ts": b["leader_ts"],
+                    "decimals": b["decimals"],
+                }
+                self.add_fill(b["mint"], lt, b["leader_sig"], sig, "LANDED", fill)
+            elif self.chain.status(sig) == "REVERTED" or now - b["t"] > LIMBO_S:
+                self.limbo.pop(sig)
+                self.log_copy(
+                    {
+                        "action": "buy",
+                        "mint": b["mint"],
+                        "status": "DROPPED",
+                        "our_sig": sig,
+                        "leader_sig": b["leader_sig"],
+                        "note": "unconfirmed buy never landed",
+                    }
+                )
+                logger.warning(f"[limbo] buy of {b['mint']} never landed; dropped")
+                self.save()
+
+    def check_crashes(self) -> None:
+        """Sell any position whose sell quote is down CRASH from its cost on CRASH_CONFIRM checks."""
+        for mint, p in list(self.positions.items()):
+            if p["tokens"] <= 0 or p["cost_sol"] <= 0:
+                continue
+            q = self.quote(mint, WSOL, p["tokens"], SELL_SLIPPAGE_BPS[0])
+            if not q:
+                continue
+            value = int(q["outAmount"]) / 1e9
+            if value <= (1 - CRASH) * p["cost_sol"]:
+                p["crash_hits"] = p.get("crash_hits", 0) + 1
+                logger.warning(
+                    f"[crash] {mint} worth {value:.4f} vs cost {p['cost_sol']:.4f} "
+                    f"({p['crash_hits']}/{CRASH_CONFIRM})"
+                )
+                if p["crash_hits"] >= CRASH_CONFIRM:
+                    self.sell_share(
+                        mint,
+                        1.0,
+                        f"down {1 - value / p['cost_sol']:.0%}, leader still holds",
+                    )
+            else:
+                p["crash_hits"] = 0
+        self.save()
+
+    def handle(self, entry: dict, now: float) -> bool:
+        """Act on one leader signature; False when its transaction is not readable yet."""
+        sig = entry["signature"]
+        if entry.get("err") is not None:
+            return True
+        tx = self.get_tx(sig)
+        if not tx:
+            return False
+        lt = leader_trade(tx, LEADER)
+        if not lt:
+            return True
+        detected = now - lt["ts"] if lt["ts"] else None
+        logger.info(
+            f"[leader] {lt['side']} {lt['mint']} {lt['sol']:.3f} SOL share {lt['share']:.0%} "
+            f"on {lt['dex']} (seen after {detected}s)"
+        )
+        if lt["side"] == "buy":
+            self.leader_buy(lt, sig, now)
+        elif lt["mint"] in self.positions:
+            self.sell_share(
+                lt["mint"],
+                lt["share"],
+                "leader sold all"
+                if lt["share"] >= FULL_EXIT_SHARE
+                else f"leader sold {lt['share']:.0%}",
+                lt,
+                sig,
+            )
+        return True
+
+    def step(self, now: float) -> None:
+        self.roll_day(now)
+        fresh = self.new_leader_sigs()
+        if fresh:
+            self.queue += [dict(e, seen=now) for e in fresh]
+            self.cursor = fresh[-1]["signature"]
+            self.save()
+        while self.queue:
+            e = self.queue[0]
+            if not self.handle(e, time.time()):
+                if time.time() - e["seen"] < TX_WAIT_S:
+                    break  # keep order: a later sell must not run before this buy
+                logger.warning(
+                    f"[leader] {e['signature']} unreadable for {TX_WAIT_S}s; skipped"
+                )
+            self.queue.pop(0)
+        if self.limbo:
+            self.check_limbo(now)
+        if self.positions and now - self.last_crash_check >= CRASH_CHECK_S:
+            self.last_crash_check = now
+            self.check_crashes()
+
+    def run(self) -> None:
+        bal = self.chain.sol_balance(self.owner) if self.owner else None
+        logger.warning(
+            f"copylive {'LIVE' if ENABLED else 'PAPER'} following {LEADER} wallet {self.owner} "
+            f"balance {'unknown' if bal is None else f'{bal / 1e9:.4f}'} SOL size {SIZE_SOL} "
+            f"open {len(self.positions)} exposure {self.exposure():.2f} today {self.day_pnl:+.4f} "
+            f"total {self.total_pnl:+.4f}"
+        )
+        if not self.cursor:
+            # First start: begin from the leader's newest swap; nothing before it is copied.
+            doc = self.chain.call(
+                "getSignaturesForAddress",
+                [LEADER, {"limit": 1, "commitment": "confirmed"}],
+            )
+            page = (doc or {}).get("result") or []
+            self.cursor = page[0]["signature"] if page else None
+            self.save()
+            logger.warning(f"[start] following from {self.cursor}")
+        last_status = 0.0
+        while True:
+            now = time.time()
+            try:
+                self.step(now)
+                if now - last_status >= 600:
+                    last_status = now
+                    logger.info(
+                        f"[status] open {len(self.positions)} exposure {self.exposure():.2f} SOL "
+                        f"today {self.day_pnl:+.4f} total {self.total_pnl:+.4f}"
+                    )
+            except Exception:  # noqa: BLE001
+                logger.exception("[step] failed")
+            time.sleep(POLL_S)
+
+
+def main() -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    install_secret_redaction()
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    fh = logging.handlers.RotatingFileHandler(
+        DATA / "engine.log", maxBytes=10_000_000, backupCount=3
+    )
+    for h in (logging.StreamHandler(sys.stdout), fh):
+        h.setFormatter(fmt)
+        root.addHandler(h)
+    kp = fl.load_keypair() if ENABLED and os.environ.get("SOLANA_PRIVATE_KEY") else None
+    if ENABLED and kp is None:
+        raise SystemExit("COPYLIVE_ENABLED=1 needs SOLANA_PRIVATE_KEY")
+    eng = CopyLive(kp)
+    eng.load()
+    eng.run()
+
+
+if __name__ == "__main__":
+    main()
