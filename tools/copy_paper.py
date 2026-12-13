@@ -26,8 +26,10 @@ WALLETS = [
     # Dec 12 03:32Z: Rock said "Swap them": 68wNYWFa and 8KJTD7qM (grader: not worth copying) out,
     # 29Ta7qie (grader MIXED 69) and GkqnbJYm (grader MIXED 63) in. New ones start from the last 26 h.
     "29Ta7qiewTiDcfirDiBhCAhmk1DfFKTH3tEhCt5h4G61",
-    "GkqnbJYmDKpMRxELdbRuGqMkGgPm1DbnFzLE1v5yLJ6E",
-    "ApEGuiswTn6o6p79AUUbN574GzQaq3biq1is6Lddqq3",  # added Dec 10 19:10Z: GMGN 30D smart money, ~0.3 SOL buys, ~99 tx/day
+    # Dec 13 21:24Z: Rock said "Swap them in": GkqnbJYm and ApEGuisw (same trader, same 23 coins) out,
+    # HVFZbV9T (grader MIXED 60) and 4rtj38LL (grader MIXED 65) in. New ones start from the last 26 h.
+    "HVFZbV9TzwyUE4dy4vFrLDohpStFUXeiF3nkW3yJRFDE",
+    "4rtj38LLrKdfMLuqUtwPf76ZxxMaschfaD7pEv8UKTbG",
 ]
 START = int(os.environ.get("START_TS", "1796922000"))  # 2026-12-10T17:00:00Z
 STOP = int(os.environ.get("STOP_TS", "1797526800"))   # 2026-12-17T17:00:00Z
