@@ -1,0 +1,33 @@
+WALLET FPn6ocxbVutGXmWirj8JNinfBHagr8drjd7zN3wFAkqR  balance 0.000 SOL
+history: 995 signatures (313 ok), reached start: True, from 2026-12-07 10:38 to 2026-12-13 11:32
+tx per day: {'2026-12-07': 698, '2026-12-08': 114, '2026-12-09': 82, '2026-12-10': 55, '2026-12-11': 18, '2026-12-12': 17, '2026-12-13': 11}
+
+KINDS {'sol_out': 56, 'sol_out_multi': 200, 'creator_fee_claim': 57}
+coins created (pump.fun, as fee payer): 0
+creator fees claimed: 35.763 SOL
+
+SOL IN from 0 wallets; top:
+
+SOL OUT to 478 wallets (472 got under 0.05 SOL a send); top by amount:
+   7MEPpotvTVUJUA4affxeaL1mhUJAQ34Mu86tUT429NWs   41x  1.2513
+   4ZGqxLkrK87FiWZ9qUV5iwYEb4WiSj28g7AE7P5HC14g   36x  1.1248
+   5kLr66r2cpEJwpD7V22yERoTd7NeTHLqeCMF7954kVuU   47x  1.1008
+   HR3EMKNaZNvt1LFDLiEGDGv7thGP48BXUiKxnSobmVoQ   34x  0.9318
+   9VmNXL8UzNtLYgbyqHEu9iKcLrkQzouDnj5Yw1McsHyH   34x  0.8978
+   5B79fMkcFeRTiwm7ehsZsFiKsC7m7n1Bgv9yLxPp9q2X   31x  0.8865
+   8ZyLRFSHBvZjdyxkeanxMKWve8XjsGM2dGUX4A2nvKBj   34x  0.7923
+   GBd4CeeQhoEBzGcyMeADZvT5ZzTkJjHi74wQ95E9BScW   30x  0.7799
+   MobS6L5HhVJtxpeafDgREsweWFh53xFoUeP9pgbaDSf   25x  0.7744
+   12PPVhB8jC9pq5bfcbf9VZcptmXuvsAFyeH8VK7L93zq   20x  0.7291
+   DEdEW3SMPU2dCfXEcgj2YppmX9H3bnMDJaU4ctn2BQDQ   39x  0.7255
+   2CA8rzHdzPzqWw6pbjxhXw2hcy52NU3rrEeGQ2d59QKb   33x  0.6963
+
+TRADED 0 tokens; T37 rows: None; top by SOL:
+
+FIRST FUNDER: None
+
+TX TOUCHING BQJ8'S GROUP: 2
+CLUSTERTX {"sig": "jJH2ocBPKbrNmUiFcJ1fxVh6pXUdF2zdFB5EZDSu9zHZrcwMpURfeBcjmq3gGhzrcWjAPMrYGWzAKnTcGxrB9MW", "time": "2026-12-13 11:32", "cluster": ["Bqj8"], "w_sol": -0.3434, "tokens": {}, "balance_changes": [["HckQ93Xqjjo8mwt5pNPWvyCTZXQZ858rvzmm7ZRrZg9t", -0.0], ["52fjRabS2gzC2M3tPzAw28znwbapw1Q89tfftri2gUmY", 0.0109], ["5Evb9RZjVL8gRHshFbAgLnXcpv8PWiZG7CoXzzKkcXcz", 0.0141], ["5iKDHeRhbebLnWTfqt5x8zxjcvfMTpAF3GcUHmNrbgC1", 0.0199], ["5kLr66r2cpEJwpD7V22yERoTd7NeTHLqeCMF7954kVuU", 0.0291], ["6D5c1MsNVWX1xDShirApdnpZhZAvg7nuQSKDaSMr4mpE", 0.0308], ["6FVcA23tJ4WH9hFZjekfLH53cw9aqsgRx3GudGtVdyzd", 0.0319], ["7MEPpotvTVUJUA4affxeaL1mhUJAQ34Mu86tUT429NWs", 0.0362], ["8GFNvubjrURdevYJHbedJng9wJGhp7inCdpkq5KS8UpL", 0.0432], ["97fBAwZLRzcSFoxU3aTu11tnZXCGF8g6X9WDJHdpyrQm", 0.042], ["9s6jeGZWxA6B5BnywXSd7DFujjoLSBXoi6zeVSrurCiq", 0.0133], ["ANRYaJaDxhLFJi3FFhzBw4arxgvWsqgLUG5JzqzFK4zz", 0.0238]], "n_accounts": 25, "memo_logs": [], "fee_payer": "HckQ93Xqjjo8mwt5pNPWvyCTZXQZ858rvzmm7ZRrZg9t"}
+CLUSTERTX {"sig": "3V6orsbM8PYkJCrxefv7yQwHRx8Nxc3fYf8Z7fcG3Z2YPBv9tfRtGw9pgHjEmu6WCzgQs6futZBZ4U18SejRtjMV", "time": "2026-12-13 09:46", "cluster": ["Bqj8"], "w_sol": -0.3541, "tokens": {}, "balance_changes": [["HckQ93Xqjjo8mwt5pNPWvyCTZXQZ858rvzmm7ZRrZg9t", -0.0], ["2KmurfLk2rZxSUHj7j9EkYhBWzRdibqXCc7Z66EhjDgG", 0.0284], ["3vKC1m1CgNL3AU27NTYZ93zfpPeFV9JSAV9k9oMuD4HW", 0.0135], ["52fjRabS2gzC2M3tPzAw28znwbapw1Q89tfftri2gUmY", 0.0141], ["5iKDHeRhbebLnWTfqt5x8zxjcvfMTpAF3GcUHmNrbgC1", 0.0258], ["5kLr66r2cpEJwpD7V22yERoTd7NeTHLqeCMF7954kVuU", 0.0363], ["6FVcA23tJ4WH9hFZjekfLH53cw9aqsgRx3GudGtVdyzd", 0.0323], ["7MEPpotvTVUJUA4affxeaL1mhUJAQ34Mu86tUT429NWs", 0.0471], ["97fBAwZLRzcSFoxU3aTu11tnZXCGF8g6X9WDJHdpyrQm", 0.0546], ["9s6jeGZWxA6B5BnywXSd7DFujjoLSBXoi6zeVSrurCiq", 0.0173], ["BETgMMYR3NPDsony8RNkEY61Q2ymawGwJMoQnwJHDnvQ", 0.0246], ["Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q", 0.0158]], "n_accounts": 23, "memo_logs": [], "fee_payer": "HckQ93Xqjjo8mwt5pNPWvyCTZXQZ858rvzmm7ZRrZg9t"}
+
+done in 7.7 min
