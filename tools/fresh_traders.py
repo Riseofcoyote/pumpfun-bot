@@ -30,8 +30,9 @@ print(f"{len(KNOWN)} wallets already known", flush=True)
 
 solusd = cw.sol_usd()
 pools = []
-for page in range(1, 6):
-    d = cw.http(f"{cw.GT}/trending_pools?duration=24h&page={page}", gap=2.3) or {}
+SRC = os.environ.get("POOL_SRC", "trending_pools?duration=24h")
+for page in range(1, int(os.environ.get("PAGES", "5")) + 1):
+    d = cw.http(f"{cw.GT}/{SRC}&page={page}", gap=2.3) or {}
     for p in d.get("data") or []:
         base = (((p.get("relationships") or {}).get("base_token") or {}).get("data") or {}).get("id", "")
         mint = base.split("_", 1)[-1]
