@@ -30,6 +30,9 @@ WALLETS = [
     # HVFZbV9T (grader MIXED 60) and 4rtj38LL (grader MIXED 65) in. New ones start from the last 26 h.
     "HVFZbV9TzwyUE4dy4vFrLDohpStFUXeiF3nkW3yJRFDE",
     "4rtj38LLrKdfMLuqUtwPf76ZxxMaschfaD7pEv8UKTbG",
+    # Dec 14 19:06Z: Rock said "Add it": 3CV2e8g8 buys Bqj8's coins ~1 s before it (grader LOOKS COPYABLE 77,
+    # ~220 tx/day, over his 100 limit). Starts from the last 26 h.
+    "3CV2e8g8AgakoGxiFShbDoom1Eci3Vhiu6mAqiuxPoT6",
 ]
 START = int(os.environ.get("START_TS", "1796922000"))  # 2026-12-10T17:00:00Z
 STOP = int(os.environ.get("STOP_TS", "1797526800"))   # 2026-12-17T17:00:00Z
