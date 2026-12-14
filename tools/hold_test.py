@@ -23,7 +23,7 @@ SHARD, NSH = int(os.environ.get("SHARD", "0")), int(os.environ.get("NSHARDS", "1
 STAKE, FIXED, SLIP = 0.25, 0.0008, 0.01
 FEE = {"pumpfun": 0.0125, "pumpswap": 0.0125}
 DELAY = 60
-HOLDS = [30, 60, 90, 120, 180, 300, 600, 900]
+HOLDS = [int(x) for x in os.environ.get("HOLDS", "30,60,90,120,180,300,600,900").split(",")]
 T0 = time.time()
 
 ev = [json.loads(x) for x in open(EV) if x.strip()]
