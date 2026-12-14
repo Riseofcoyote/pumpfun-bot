@@ -1,0 +1,43 @@
+MINTS 159  (Bqj8 coin study + paper-copy buys by cluster wallets)
+bonding-curve creators read for 116 coins
+
+CREATORS: found for 145 of 159 coins; 145 different creators
+  Fjj5tPXbL3JNkRLWxxAt6zWm9nGybobuyu15F9j3F4Sa  1 coins
+  HtsAdSSudxaS5MeF664rQrpfaiH82maLBAQvGRQ2gEQK  1 coins
+  GtQ9VTuWoFX3BY1AEGSp99GdUAS651r33yQWDX2jFHx7  1 coins
+  4MwV4bh5jv7mEfJXZzicTU78WYzqADLrwfnEfiTsGuXv  1 coins
+  H6J2VQ3u2NeyzXhH7sZVCSBLSZYfv4VmrzN6NTtfyokQ  1 coins
+  431SsmebtbeM7ProVpNxBZotY2rvkppCin2sNZ13vEkM  1 coins
+  ChLhQLbnEMxV3aWgLwgwNgReU2juvLrq9BEjfcYbj1uS  1 coins
+  5yaWeA66bvJGsTgqhMkLiVoJxHBXJVtdpX2CHKP3H51H  1 coins
+  8sviixCRwUjdgGwGDh1VCAgPBwTnc18767dVWAHkygZA  1 coins
+  7DKnwkHeJjap9VJRbSxMHqvvuZchseavkwpc5KLPW1RB  1 coins
+  7uD6gTUqaavGysb8JvcNMvaqAqykgaZVjvFf7coXsWTT  1 coins
+  AQa9LqN2KBXzwMiGJncAsH17t1Q5bwnp3GtayudagHTf  1 coins
+  ButzR9yugr8e3YKFhF9iey4dDsAgjECmt4fJ7TEZF5gQ  1 coins
+  5WMkdg7qWDUC1uCfFHrScVTPKkjaGwt5dXDhXyZjZCpw  1 coins
+  HnkES74cYfnWn2NRBbD6t5h4Gjim24bB9n5hYuiDTBUM  1 coins
+coins created by a cluster wallet: 0
+coins where a cluster wallet is inside the create transaction: 0
+coins where the create tx payer differs from the curve creator: 3
+
+FUNDERS
+FUND {"wallet": "Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q", "name": "Bqj8", "reached": false, "pages": 40}
+FUND {"wallet": "3CV2e8g8AgakoGxiFShbDoom1Eci3Vhiu6mAqiuxPoT6", "name": "3CV2", "reached": false, "pages": 40}
+FUND {"wallet": "9shBHjviUuynNdSS7Rks6jzqBYqB4aoGkAVU1gJpBkqt", "name": "9shB", "reached": false, "pages": 40}
+FUND {"wallet": "DS3zXctx6KJdajUSLmdTsaG5wdF87wokWxqTowMkFvyW", "name": "DS3z", "reached": false, "pages": 40}
+FUND {"wallet": "9fcMp3GNGnd3qTn4krE399UYEsUNfkVsXQvo8np47NGW", "name": "9fcM", "reached": false, "pages": 40}
+FUND {"wallet": "3AoQmpHaVTV3tcZqWAFrYgtCPqkMkdgxib9MjtvDRsom", "name": "3Aoq", "reached": false, "pages": 40}
+FUND {"wallet": "DZcyYa9aPRFnbkDPn3HYvfpiRH9GBz3EjTB5fLjk8Vge", "name": "DZcy", "reached": false, "pages": 40}
+shared first funders:
+
+TRANSFERS
+XFER Bqj8: 495 tx read, span (1797067432, 1797278857), 1 counterparties
+   FPn6ocxbVutGXmWirj8JNinfBHagr8drjd7zN3wFAkqR (FPn6ocxb)  2 transfers  net +0.028 SOL to Bqj8
+XFER 3CV2: 497 tx read, span (1797079674, 1797279597), 0 counterparties
+XFER 9shB: 494 tx read, span (1797057116, 1797280292), 0 counterparties
+XFER DS3z: 368 tx read, span (1797066507, 1797281127), 0 counterparties
+counterparties shared by 2+ cluster wallets, or that are cluster wallets or creators:
+  FPn6ocxbVutGXmWirj8JNinfBHagr8drjd7zN3wFAkqR (FPn6ocxb) with ['Bqj8']  creator of 1 coins
+
+done in 105.1 min
