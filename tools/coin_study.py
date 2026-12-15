@@ -179,7 +179,8 @@ def main():
             continue
         g_before = [t for t in group_buys.get(m, []) if t0 - 600 <= t <= t0]
         o = old.get(m) or {}
-        g_old = sum(1 for b in (o.get("before") or []) if (b.get("payer") if isinstance(b, dict) else b) in GROUP)
+        g_old = sum(1 for b in (o.get("before") or []) if isinstance(b, list) and len(b) >= 4
+                    and b[0] in GROUP and b[1] == "buy" and (b[3] or 0) <= 600)
         f["mcap_usd"] = mcap * SOLUSD if mcap else None
         f["group_first"] = 1 if (g_before or g_old) else 0
         f["dex"] = evs[0].get("dex")
