@@ -1,11 +1,11 @@
-"""Live copy trader: mirror one wallet's pump.fun / PumpSwap trades (Rock's go-live, Dec 13).
+"""Live copy trader: mirror one wallet's SOL swaps of any coin, on any venue.
 
-Follows COPYLIVE_WALLET only. Each pump.fun or PumpSwap buy it makes is copied with
-SIZE_SOL of the same coin through Jupiter, including repeat buys of a coin we hold.
-A buy is skipped when the quote's price per token is more than SLIPPAGE_BPS worse
-than the leader's own fill (the swap carries the same slippage cap). Each sell it
-makes sells the same share of our position; a sell of FULL_EXIT_SHARE or more of
-its holding sells all of ours. Its sells are copied whatever venue they go through.
+Follows COPYLIVE_WALLET only. Each buy it makes is copied with SIZE_SOL of the same
+coin through Jupiter, whatever venue the leader used, including repeat buys of a
+coin we hold. A buy is skipped when the quote's price per token is more than
+SLIPPAGE_BPS worse than the leader's own fill (the swap carries the same slippage
+cap). Each sell it makes sells the same share of our position; a sell of
+FULL_EXIT_SHARE or more of its holding sells all of ours.
 
 Limits on new buys: at most MAX_COINS different coins open (a repeat buy of a coin
 already held is allowed at the cap), at most MAX_EXPOSURE_SOL of cost in open
@@ -360,11 +360,6 @@ class CopyLive(fl.FarmLive):
     # ----- trading
     def leader_buy(self, lt: dict, sig: str, now: float) -> None:
         mint = lt["mint"]
-        if lt["dex"] not in ("pumpfun", "pumpswap"):
-            logger.info(
-                f"[skip] leader buy of {mint} on {lt['dex']}, not pump.fun/PumpSwap"
-            )
-            return
         if lt["sol"] < MIN_LEADER_SOL:
             return
         if lt["ts"] and now - lt["ts"] > STALE_BUY_S:
