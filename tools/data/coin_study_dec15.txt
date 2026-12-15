@@ -1,0 +1,162 @@
+=== ANALYSIS: 171 coins with a copy result; ALL n=171 win  54%  copy  +0.616 SOL  per coin +0.0036
+closed 160, still open 11
+
+MEDIANS winners vs losers
+  mcap           win        426.1   lose        392.9
+  mcap_usd       win    2.363e+04   lose    2.179e+04
+  vol24h         win    8.856e+04   lose    1.314e+05
+  age_h          win        25.54   lose        57.42
+  r5m            win     -0.03997   lose      -0.0231
+  r15m           win     -0.09046   lose     -0.05578
+  r1h            win      -0.1652   lose      -0.1176
+  r4h            win       -0.246   lose      -0.2384
+  r24h           win      -0.2317   lose     -0.03351
+  off_hi         win       -0.613   lose      -0.5665
+  range_pos      win        0.138   lose       0.1974
+  vol1h          win         3829   lose         3026
+  vol_surge      win       0.7916   lose       0.7758
+  active_min_1h  win         30.5   lose           26
+  vola1h         win      0.03454   lose      0.03216
+  hour           win           11   lose           10
+  n_buys         win            1   lose            1
+  group_first    win            0   lose            0
+
+QUARTILES (copy one minute late)
+  mcap: cuts [225.6944, 415.8247, 1075.9629]
+     Q1 n= 42 win  55%  copy  +0.031 SOL  per coin +0.0007
+     Q2 n= 43 win  49%  copy  -1.069 SOL  per coin -0.0249
+     Q3 n= 43 win  60%  copy  +0.929 SOL  per coin +0.0216
+     Q4 n= 43 win  51%  copy  +0.725 SOL  per coin +0.0169
+  mcap_usd: cuts [12515.0463, 23058.0204, 59663.5387]
+     Q1 n= 42 win  55%  copy  +0.031 SOL  per coin +0.0007
+     Q2 n= 43 win  49%  copy  -1.069 SOL  per coin -0.0249
+     Q3 n= 43 win  60%  copy  +0.929 SOL  per coin +0.0216
+     Q4 n= 43 win  51%  copy  +0.725 SOL  per coin +0.0169
+  vol24h: cuts [38363.5862, 98837.1215, 326127.4415]
+     Q1 n= 42 win  45%  copy  -0.679 SOL  per coin -0.0162
+     Q2 n= 43 win  70%  copy  +0.947 SOL  per coin +0.0220
+     Q3 n= 43 win  47%  copy  -0.179 SOL  per coin -0.0042
+     Q4 n= 43 win  53%  copy  +0.527 SOL  per coin +0.0123
+  age_h: cuts [10.5731, 40.2058, 166.9272]
+     Q1 n= 42 win  69%  copy  +1.865 SOL  per coin +0.0444
+     Q2 n= 43 win  53%  copy  -0.165 SOL  per coin -0.0038
+     Q3 n= 43 win  49%  copy  -1.016 SOL  per coin -0.0236
+     Q4 n= 43 win  44%  copy  -0.067 SOL  per coin -0.0016
+  r5m: cuts [-0.0971, -0.0267, -0.0]
+     Q1 n= 42 win  62%  copy  +0.542 SOL  per coin +0.0129
+     Q2 n= 43 win  56%  copy  +0.310 SOL  per coin +0.0072
+     Q3 n= 43 win  42%  copy  -1.215 SOL  per coin -0.0283
+     Q4 n= 43 win  56%  copy  +0.979 SOL  per coin +0.0228
+  r15m: cuts [-0.1432, -0.0792, -0.0155]
+     Q1 n= 42 win  62%  copy  +0.816 SOL  per coin +0.0194
+     Q2 n= 43 win  58%  copy  -0.042 SOL  per coin -0.0010
+     Q3 n= 42 win  52%  copy  -0.176 SOL  per coin -0.0042
+     Q4 n= 43 win  42%  copy  -0.465 SOL  per coin -0.0108
+  r1h: cuts [-0.2522, -0.146, -0.06]
+     Q1 n= 42 win  62%  copy  +0.974 SOL  per coin +0.0232
+     Q2 n= 43 win  63%  copy  -0.361 SOL  per coin -0.0084
+     Q3 n= 42 win  45%  copy  -1.148 SOL  per coin -0.0273
+     Q4 n= 43 win  44%  copy  +0.668 SOL  per coin +0.0155
+  r4h: cuts [-0.3726, -0.2384, -0.0377]
+     Q1 n= 41 win  63%  copy  +0.735 SOL  per coin +0.0179
+     Q2 n= 41 win  44%  copy  -1.444 SOL  per coin -0.0352
+     Q3 n= 41 win  66%  copy  +0.878 SOL  per coin +0.0214
+     Q4 n= 41 win  39%  copy  +0.022 SOL  per coin +0.0005
+  r24h: cuts [-0.4274, -0.1202, 0.4029]
+     Q1 n= 25 win  44%  copy  -1.672 SOL  per coin -0.0669
+     Q2 n= 26 win  69%  copy  +0.376 SOL  per coin +0.0145
+     Q3 n= 26 win  35%  copy  -0.048 SOL  per coin -0.0018
+     Q4 n= 26 win  42%  copy  -0.159 SOL  per coin -0.0061
+  off_hi: cuts [-0.7438, -0.5765, -0.4321]
+     Q1 n= 42 win  62%  copy  +0.714 SOL  per coin +0.0170
+     Q2 n= 43 win  53%  copy  -1.000 SOL  per coin -0.0233
+     Q3 n= 43 win  58%  copy  +0.839 SOL  per coin +0.0195
+     Q4 n= 43 win  42%  copy  +0.064 SOL  per coin +0.0015
+  range_pos: cuts [0.0307, 0.1497, 0.3177]
+     Q1 n= 42 win  60%  copy  -1.002 SOL  per coin -0.0239
+     Q2 n= 43 win  60%  copy  +0.278 SOL  per coin +0.0065
+     Q3 n= 43 win  53%  copy  +0.687 SOL  per coin +0.0160
+     Q4 n= 43 win  42%  copy  +0.653 SOL  per coin +0.0152
+  vol1h: cuts [1374.9827, 3638.8105, 8301.6464]
+     Q1 n= 42 win  52%  copy  -0.395 SOL  per coin -0.0094
+     Q2 n= 43 win  49%  copy  +0.384 SOL  per coin +0.0089
+     Q3 n= 43 win  63%  copy  -0.012 SOL  per coin -0.0003
+     Q4 n= 43 win  51%  copy  +0.639 SOL  per coin +0.0149
+  vol_surge: cuts [0.3013, 0.7896, 1.7749]
+     Q1 n= 42 win  48%  copy  +0.105 SOL  per coin +0.0025
+     Q2 n= 43 win  58%  copy  -0.347 SOL  per coin -0.0081
+     Q3 n= 43 win  56%  copy  -0.440 SOL  per coin -0.0102
+     Q4 n= 43 win  53%  copy  +1.298 SOL  per coin +0.0302
+  active_min_1h: cuts [16, 29, 45]
+     Q1 n= 39 win  41%  copy  -0.103 SOL  per coin -0.0026
+     Q2 n= 46 win  59%  copy  +0.537 SOL  per coin +0.0117
+     Q3 n= 43 win  58%  copy  -0.232 SOL  per coin -0.0054
+     Q4 n= 43 win  56%  copy  +0.414 SOL  per coin +0.0096
+  vola1h: cuts [0.0225, 0.034, 0.0507]
+     Q1 n= 41 win  39%  copy  -0.077 SOL  per coin -0.0019
+     Q2 n= 41 win  63%  copy  -0.217 SOL  per coin -0.0053
+     Q3 n= 41 win  56%  copy  -0.010 SOL  per coin -0.0002
+     Q4 n= 42 win  55%  copy  +0.850 SOL  per coin +0.0202
+  hour: cuts [4, 11, 18]
+     Q1 n= 35 win  54%  copy  +0.645 SOL  per coin +0.0184
+     Q2 n= 50 win  50%  copy  -0.954 SOL  per coin -0.0191
+     Q3 n= 39 win  54%  copy  +0.084 SOL  per coin +0.0022
+     Q4 n= 47 win  57%  copy  +0.841 SOL  per coin +0.0179
+  n_buys: cuts [1, 1, 2]
+     Q1 n=0
+     Q2 n=0
+     Q3 n=101 win  54%  copy  -0.167 SOL  per coin -0.0017
+     Q4 n= 70 win  53%  copy  +0.784 SOL  per coin +0.0112
+  group_first=0: n= 90 win  56%  copy  -0.146 SOL  per coin -0.0016
+  group_first=1: n= 81 win  52%  copy  +0.763 SOL  per coin +0.0094
+  dex=other: n= 55 win  55%  copy  +1.796 SOL  per coin +0.0327
+  dex=pumpfun: n=  3 win  33%  copy  -0.081 SOL  per coin -0.0271
+  dex=pumpswap: n=113 win  54%  copy  -1.099 SOL  per coin -0.0097
+
+ROCK'S RULE (median 24h volume $98,837, median 1h volume $3,639)
+  12h+ and $10k-$300k:                 n= 99 win  55%  copy  -0.366 SOL  per coin -0.0037
+  ... and 24h volume under median:      n= 55 win  56%  copy  -0.128 SOL  per coin -0.0023
+  ... and 1h volume under median:       n= 53 win  57%  copy  +0.495 SOL  per coin +0.0093
+  coins outside 12h+ and $10k-$300k:    n= 72 win  53%  copy  +0.982 SOL  per coin +0.0136
+  share 12h+ old: 73%; share $10k-$300k: 78%; age p10/p50/p90 6.1/40.2/1042.8 h; mcap p10/p50/p90 $7,439/$23,058/$173,895
+
+FILTERS: train first 85 coins (copy +1.103), test last 86 (copy -0.487)
+top 20 by train profit, with how they did on the later coins:
+  r15m < -0.01554 and active_min_1h >= 16                      TRAIN n= 60 win  67%  copy  +1.575 SOL  per coin +0.0262 | TEST n= 47 win  57%  copy  -0.353 SOL  per coin -0.0075
+  age_h < 40.21 and r15m < -0.01554                            TRAIN n= 32 win  72%  copy  +1.542 SOL  per coin +0.0482 | TEST n= 32 win  59%  copy  +0.043 SOL  per coin +0.0013
+  age_h < 40.21 and active_min_1h >= 29                        TRAIN n= 28 win  71%  copy  +1.453 SOL  per coin +0.0519 | TEST n= 29 win  55%  copy  -0.678 SOL  per coin -0.0234
+  vol24h >= 3.836e+04 and r15m < -0.01554                      TRAIN n= 58 win  67%  copy  +1.445 SOL  per coin +0.0249 | TEST n= 44 win  55%  copy  -0.048 SOL  per coin -0.0011
+  vol24h >= 3.836e+04 and r5m < -0.02669                       TRAIN n= 45 win  64%  copy  +1.375 SOL  per coin +0.0306 | TEST n= 28 win  61%  copy  -0.036 SOL  per coin -0.0013
+  range_pos >= 0.03072 and vol_surge >= 0.3013                 TRAIN n= 45 win  64%  copy  +1.364 SOL  per coin +0.0303 | TEST n= 51 win  47%  copy  +0.362 SOL  per coin +0.0071
+  r15m < -0.01554 and range_pos >= 0.1497                      TRAIN n= 28 win  64%  copy  +1.362 SOL  per coin +0.0487 | TEST n= 29 win  41%  copy  -0.071 SOL  per coin -0.0024
+  vol24h >= 3.836e+04 and active_min_1h >= 16                  TRAIN n= 62 win  65%  copy  +1.360 SOL  per coin +0.0219 | TEST n= 53 win  51%  copy  -0.280 SOL  per coin -0.0053
+  r4h < -0.03769 and range_pos >= 0.1497                       TRAIN n= 27 win  74%  copy  +1.346 SOL  per coin +0.0498 | TEST n= 25 win  36%  copy  +0.080 SOL  per coin +0.0032
+  age_h < 166.9 and r15m < -0.01554                            TRAIN n= 54 win  67%  copy  +1.345 SOL  per coin +0.0249 | TEST n= 42 win  52%  copy  -0.669 SOL  per coin -0.0159
+  r15m < -0.01554                                              TRAIN n= 69 win  64%  copy  +1.344 SOL  per coin +0.0195 | TEST n= 58 win  50%  copy  -0.746 SOL  per coin -0.0129
+  age_h < 40.21 and active_min_1h >= 16                        TRAIN n= 35 win  66%  copy  +1.337 SOL  per coin +0.0382 | TEST n= 38 win  55%  copy  -0.236 SOL  per coin -0.0062
+  active_min_1h >= 16                                          TRAIN n= 70 win  63%  copy  +1.335 SOL  per coin +0.0191 | TEST n= 62 win  52%  copy  -0.617 SOL  per coin -0.0099
+  off_hi < -0.4321 and active_min_1h >= 16                     TRAIN n= 54 win  67%  copy  +1.332 SOL  per coin +0.0247 | TEST n= 46 win  61%  copy  -0.016 SOL  per coin -0.0003
+  age_h < 40.21 and hour < 18                                  TRAIN n= 33 win  70%  copy  +1.322 SOL  per coin +0.0401 | TEST n= 34 win  56%  copy  +0.031 SOL  per coin +0.0009
+  r15m < -0.01554 and off_hi < -0.4321                         TRAIN n= 54 win  67%  copy  +1.320 SOL  per coin +0.0244 | TEST n= 48 win  54%  copy  -0.149 SOL  per coin -0.0031
+  range_pos >= 0.1497 and active_min_1h >= 16                  TRAIN n= 32 win  62%  copy  +1.315 SOL  per coin +0.0411 | TEST n= 34 win  38%  copy  -0.140 SOL  per coin -0.0041
+  vol_surge >= 0.3013 and active_min_1h >= 16                  TRAIN n= 54 win  67%  copy  +1.303 SOL  per coin +0.0241 | TEST n= 45 win  53%  copy  -0.952 SOL  per coin -0.0212
+  vol24h >= 3.836e+04 and r15m < -0.07915                      TRAIN n= 44 win  66%  copy  +1.303 SOL  per coin +0.0296 | TEST n= 30 win  60%  copy  -0.206 SOL  per coin -0.0069
+  vol_surge >= 0.7896 and vola1h >= 0.03396                    TRAIN n= 27 win  63%  copy  +1.302 SOL  per coin +0.0482 | TEST n= 27 win  52%  copy  -0.191 SOL  per coin -0.0071
+
+filters that beat copying everything on both halves: 61 of 1485
+  age_h < 40.21 and off_hi < -0.4321                           TRAIN n= 37 win  68%  copy  +1.231 SOL  per coin +0.0333 | TEST n= 34 win  68%  copy  +0.704 SOL  per coin +0.0207
+  vol24h >= 3.836e+04 and range_pos >= 0.03072                 TRAIN n= 52 win  63%  copy  +1.118 SOL  per coin +0.0215 | TEST n= 47 win  45%  copy  +0.598 SOL  per coin +0.0127
+  range_pos >= 0.03072 and vol_surge >= 0.7896                 TRAIN n= 31 win  61%  copy  +1.121 SOL  per coin +0.0362 | TEST n= 35 win  49%  copy  +0.496 SOL  per coin +0.0142
+  r15m < -0.07915 and range_pos >= 0.03072                     TRAIN n= 35 win  63%  copy  +1.137 SOL  per coin +0.0325 | TEST n= 26 win  62%  copy  +0.472 SOL  per coin +0.0182
+  age_h < 40.21                                                TRAIN n= 39 win  67%  copy  +1.274 SOL  per coin +0.0327 | TEST n= 46 win  57%  copy  +0.425 SOL  per coin +0.0092
+  vol24h >= 3.836e+04 and off_hi < -0.4321                     TRAIN n= 54 win  69%  copy  +1.180 SOL  per coin +0.0219 | TEST n= 47 win  57%  copy  +0.407 SOL  per coin +0.0087
+  r15m < -0.01554 and range_pos >= 0.03072                     TRAIN n= 50 win  62%  copy  +1.215 SOL  per coin +0.0243 | TEST n= 39 win  51%  copy  +0.389 SOL  per coin +0.0100
+  vol24h >= 3.836e+04 and age_h < 40.21                        TRAIN n= 39 win  67%  copy  +1.274 SOL  per coin +0.0327 | TEST n= 43 win  56%  copy  +0.367 SOL  per coin +0.0085
+  range_pos >= 0.03072 and vol_surge >= 0.3013                 TRAIN n= 45 win  64%  copy  +1.364 SOL  per coin +0.0303 | TEST n= 51 win  47%  copy  +0.362 SOL  per coin +0.0071
+  mcap >= 225.7 and range_pos >= 0.1497                        TRAIN n= 31 win  61%  copy  +1.179 SOL  per coin +0.0380 | TEST n= 41 win  41%  copy  +0.332 SOL  per coin +0.0081
+  mcap_usd >= 1.252e+04 and range_pos >= 0.1497                TRAIN n= 31 win  61%  copy  +1.179 SOL  per coin +0.0380 | TEST n= 41 win  41%  copy  +0.332 SOL  per coin +0.0081
+  vol24h >= 3.836e+04 and range_pos >= 0.1497                  TRAIN n= 31 win  65%  copy  +1.158 SOL  per coin +0.0374 | TEST n= 37 win  38%  copy  +0.323 SOL  per coin +0.0087
+  r5m < -0.02669 and range_pos >= 0.03072                      TRAIN n= 37 win  62%  copy  +1.221 SOL  per coin +0.0330 | TEST n= 21 win  57%  copy  +0.297 SOL  per coin +0.0141
+  range_pos >= 0.1497 and vola1h >= 0.02252                    TRAIN n= 30 win  67%  copy  +1.128 SOL  per coin +0.0376 | TEST n= 28 win  46%  copy  +0.294 SOL  per coin +0.0105
+  r4h < -0.03769 and range_pos >= 0.03072                      TRAIN n= 48 win  69%  copy  +1.225 SOL  per coin +0.0255 | TEST n= 37 win  46%  copy  +0.236 SOL  per coin +0.0064
+done in 58.9 min
