@@ -24,7 +24,7 @@ def rpc(method: str, params: list) -> dict | list | None:
     for i in range(6):
         try:
             req = urllib.request.Request(RPC, data=body, headers=UA)
-            with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
+            with urllib.request.urlopen(req, timeout=60) as r:  # noqa: S310
                 return json.loads(r.read()).get("result")
         except Exception as e:  # noqa: BLE001
             print(f"  rpc {method} attempt {i + 1}: {type(e).__name__} {e}", file=sys.stderr)
@@ -39,7 +39,7 @@ def main() -> None:
     sigs: list[dict] = []
     before = None
     while True:
-        opts: dict = {"limit": 1000}
+        opts: dict = {"limit": 100}
         if before:
             opts["before"] = before
         page = rpc("getSignaturesForAddress", [wallet, opts])
