@@ -4,6 +4,7 @@ Usage: wallet_token_moves.py WALLET SINCE_UTC [MINT ...]
 SINCE_UTC like 2026-12-15T08:00. Prints, oldest first, each transaction's time,
 signature, signers, top-level programs, the wallet's SOL change and its token
 changes (only the given mints, if any), and where tokens the wallet lost went.
+With no MINT, transactions that moved over 0.05 SOL and no token are listed too.
 Public RPC only; moves no funds.
 """
 
@@ -95,10 +96,10 @@ def main() -> None:
         ours = {k: v for k, v in moves.items() if k[1] == wallet}
         if mints:
             ours = {k: v for k, v in ours.items() if k[0] in mints}
-        if not ours:
-            continue
         idx = [k["pubkey"] for k in keys].index(wallet)
         dsol = (meta["postBalances"][idx] - meta["preBalances"][idx]) / 1e9
+        if not ours and not (not mints and abs(dsol) > 0.05):
+            continue
         when = time.strftime("%m-%d %H:%M:%S", time.gmtime(tx.get("blockTime") or 0))
         print(f"\n{when} {s['signature']}")
         print(f"  signers {signers}")
