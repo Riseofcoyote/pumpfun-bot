@@ -63,6 +63,61 @@ def add_minute_fills(events):
                 e.setdefault("fills", {})["1m"] = {"price": p, "src": "gt_next_minute_open_usd"}
 
 
+YOUNG_WALLET = "Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q"
+YOUNG_H = 12.0
+FORWARD_FROM = int(os.environ.get("FORWARD_FROM", "1797364800"))  # 2026-12-15 20:00 UTC, when the rule was set
+
+
+def add_pool_created(events):
+    """Store the unix time each of Bqj8's coins' main pool opened (DexScreener pairCreatedAt)."""
+    need = sorted({e["mint"] for e in events if e["wallet"] == YOUNG_WALLET and "pool_created" not in e})
+    if not need:
+        return
+    try:
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import copy_wallets as cw
+        got = {}
+        for i in range(0, len(need), 30):
+            d = cw.http("https://api.dexscreener.com/tokens/v1/solana/" + ",".join(need[i:i + 30]), gap=1.0) or []
+            for pr in d:
+                m = pr["baseToken"]["address"]
+                liq = (pr.get("liquidity") or {}).get("usd") or 0
+                if m not in got or liq > got[m][0]:
+                    got[m] = (liq, (pr.get("pairCreatedAt") or 0) / 1000)
+    except Exception as ex:
+        print(f"no pool ages: {ex}")
+        return
+    for e in events:
+        if e["wallet"] == YOUNG_WALLET and e["mint"] in got and "pool_created" not in e:
+            e["pool_created"] = got[e["mint"]][1]
+
+
+def young_report(events):
+    """Bqj8 copied only on coins whose main pool was under 12 h old at Bqj8's first buy."""
+    first, created = {}, {}
+    for e in events:
+        if e["wallet"] == YOUNG_WALLET and e["side"] == "buy" and e.get("ts"):
+            first.setdefault(e["mint"], e["ts"])
+            if e.get("pool_created"):
+                created[e["mint"]] = e["pool_created"]
+    young = {m for m, t in first.items() if created.get(m) and (t - created[m]) / 3600 < YOUNG_H}
+    unknown = sum(1 for m in first if not created.get(m))
+    print(f"=== UNDER-12H RULE: copy {NAMES[YOUNG_WALLET]} only on coins whose main pool was under "
+          f"{YOUNG_H:.0f} h old at its first buy ({len(young)} of {len(first)} coins; {unknown} with no pool age)")
+    for label, lo in (("whole test", 0), ("since rule set", FORWARD_FROM)):
+        sub = [dict(e, wallet=e["wallet"]) for e in events
+               if e["wallet"] == YOUNG_WALLET and e["mint"] in young and first[e["mint"]] >= lo]
+        old = [e for e in events
+               if e["wallet"] == YOUNG_WALLET and e["mint"] in first and e["mint"] not in young and first[e["mint"]] >= lo]
+        for tag, evs in (("<12h", sub), ("12h+", old)):
+            for name, d, n, wins, real, n_open, open_val, spent, missed in run(evs) if evs else []:
+                if d != "1m":
+                    continue
+                wr = f"{100 * wins / n:.0f}" if n else "-"
+                print(f"  {label:14} {tag:4} 1m: {n:3d} closed, win {wr:>3}%, realized {real:+.3f}, "
+                      f"{n_open} open {open_val:+.3f} SOL")
+
+
 def run(events):
     last_px = defaultdict(dict)  # delay -> mint -> last price (units differ between delays)
     for e in events:
@@ -121,6 +176,7 @@ def main(path="out/events.jsonl"):
         return
     if os.environ.get("NO_CANDLES") != "1":
         add_minute_fills(events)
+        add_pool_created(events)
         with open(path, "w") as f:  # keep the candle fills so later runs don't fetch them again
             for e in events:
                 f.write(json.dumps(e) + "\n")
@@ -138,6 +194,7 @@ def main(path="out/events.jsonl"):
         n, wins, real, ov = tot[d]
         print(f"ALL {d:5}: {n} coins closed, {100 * wins / n if n else 0:.0f}% won, "
               f"realized {real:+.3f} SOL, open {ov:+.3f} SOL")
+    young_report(events)
     print("=== END REPORT")
 
 
