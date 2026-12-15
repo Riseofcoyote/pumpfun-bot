@@ -26,7 +26,8 @@ def rpc(method: str, params: list) -> dict | list | None:
             req = urllib.request.Request(RPC, data=body, headers=UA)
             with urllib.request.urlopen(req, timeout=30) as r:  # noqa: S310
                 return json.loads(r.read()).get("result")
-        except Exception:  # noqa: BLE001
+        except Exception as e:  # noqa: BLE001
+            print(f"  rpc {method} attempt {i + 1}: {type(e).__name__} {e}", file=sys.stderr)
             time.sleep(2 + 2 * i)
     return None
 
@@ -41,7 +42,9 @@ def main() -> None:
         opts: dict = {"limit": 1000}
         if before:
             opts["before"] = before
-        page = rpc("getSignaturesForAddress", [wallet, opts]) or []
+        page = rpc("getSignaturesForAddress", [wallet, opts])
+        if page is None:
+            print("getSignaturesForAddress failed")
         if not page:
             break
         sigs += [s for s in page if (s.get("blockTime") or 0) >= since]
