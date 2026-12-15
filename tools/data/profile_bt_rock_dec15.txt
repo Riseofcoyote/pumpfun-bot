@@ -1,0 +1,33 @@
+PumpSwap dex ids on GeckoTerminal: ['pumpswap']
+universe: 176 pools
+
+RESULTS on 176 pools, 0.25 SOL a trade, costs included
+
+== baseline: any coin 12h+ old: [['age_h', '>=', 12]]
+   hold15m        trades  802 on  25 coins  win   6%  total  -10.285 SOL  per trade -0.0128  first half -5.242 second half -5.043
+   hold1h         trades  420 on  24 coins  win  12%  total   -6.517 SOL  per trade -0.0155  first half -3.243 second half -3.274
+   hold2h         trades  254 on  23 coins  win  20%  total   -3.965 SOL  per trade -0.0156  first half -1.857 second half -2.108
+   tp30_sl20_6h   trades  135 on  23 coins  win  44%  total   -0.456 SOL  per trade -0.0034  first half -0.376 second half -0.080
+   tp50_sl25_6h   trades  115 on  23 coins  win  37%  total   -0.720 SOL  per trade -0.0063  first half -0.153 second half -0.566
+
+== rock: 12h+, $10k-$300k: [['age_h', '>=', 12], ['mcap_usd', '>=', 10000], ['mcap_usd', '<=', 300000]]
+   hold15m        trades  101 on   7 coins  win  20%  total   -1.328 SOL  per trade -0.0132  first half -0.427 second half -0.901
+   hold1h         trades   57 on   7 coins  win  26%  total   -1.081 SOL  per trade -0.0190  first half -0.133 second half -0.948
+   hold2h         trades   39 on   7 coins  win  31%  total   -1.361 SOL  per trade -0.0349  first half -0.288 second half -1.073
+   tp30_sl20_6h   trades   31 on   7 coins  win  45%  total   -0.191 SOL  per trade -0.0062  first half +0.125 second half -0.315
+   tp50_sl25_6h   trades   25 on   7 coins  win  32%  total   -0.263 SOL  per trade -0.0105  first half +0.122 second half -0.385
+
+== rock + 24h volume under $200k: [['age_h', '>=', 12], ['mcap_usd', '>=', 10000], ['mcap_usd', '<=', 300000], ['vol24h', '<=', 200000]]
+   hold15m        trades   44 on   2 coins  win  11%  total   -0.534 SOL  per trade -0.0121  first half -0.331 second half -0.203
+   hold1h         trades   26 on   2 coins  win  19%  total   -0.519 SOL  per trade -0.0199  first half -0.081 second half -0.438
+   hold2h         trades   18 on   2 coins  win  33%  total   -0.442 SOL  per trade -0.0246  first half -0.052 second half -0.390
+   tp30_sl20_6h   trades   12 on   2 coins  win  42%  total   -0.117 SOL  per trade -0.0097  first half +0.071 second half -0.188
+   tp50_sl25_6h   trades   11 on   2 coins  win  36%  total   -0.050 SOL  per trade -0.0046  first half +0.137 second half -0.188
+
+== rock + 24h volume under $50k: [['age_h', '>=', 12], ['mcap_usd', '>=', 10000], ['mcap_usd', '<=', 300000], ['vol24h', '<=', 50000]]
+   hold15m        trades   24 on   1 coins  win   4%  total   -0.298 SOL  per trade -0.0124  first half -0.149 second half -0.148
+   hold1h         trades   13 on   1 coins  win   0%  total   -0.183 SOL  per trade -0.0141  first half -0.056 second half -0.128
+   hold2h         trades    9 on   1 coins  win  22%  total   -0.135 SOL  per trade -0.0150  first half -0.045 second half -0.090
+   tp30_sl20_6h   trades    3 on   1 coins  win  33%  total   -0.009 SOL  per trade -0.0031  first half +0.028 second half -0.037
+   tp50_sl25_6h   trades    3 on   1 coins  win  33%  total   -0.009 SOL  per trade -0.0031  first half +0.028 second half -0.037
+done in 45.5 min
