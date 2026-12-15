@@ -1,0 +1,268 @@
+SKIP 2JiY4HDxVDZd844bd7nqyDMRZoua1hzKBfuboEHHVGZ6 owner pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA holds 6.11%
+KINDS {'wallet': 999, 'program-owned': 1, 'missing': 0} with 10+ SOL: 12
+SCREEN {"w": "oKEiRfiviYgnz4eKGnRAC9YW5HEcf67tX4DkDs2765P", "sol": 32.2, "tx_day": 47.0, "n": 47, "fail": 0, "last_h": 0.2, "pct": "0.89"}
+SCREEN {"w": "2ywveKWfeWQy27e5est9fwNK65g913j4SBxp4kcPzcNg", "sol": 23.9, "tx_day": 7.0, "n": 7, "fail": 0, "last_h": 0.1, "pct": "0.70"}
+SCREEN {"w": "7B4CpzNyaZGsvCsGiMNWPQxWFUUxcvwYJSpsXJ74PNvo", "sol": 41.1, "tx_day": 20.0, "n": 20, "fail": 0, "last_h": 0.2, "pct": "0.69"}
+SCREEN {"w": "HFbNSqTk49Ptj4g6QCNvb37B8JQigD3545MYqS13e5Qp", "sol": 50.6, "tx_day": 9.0, "n": 9, "fail": 0, "last_h": 0.2, "pct": "0.56"}
+SCREEN {"w": "8uK5XaqEXEACcHATc8m4CdACjR2C1Mhbnko2PC1yMxtn", "sol": 19.7, "tx_day": 58.0, "n": 58, "fail": 0, "last_h": 0.1, "pct": "0.39"}
+SCREEN {"w": "9wWQ5YucoGskksXgr11LdiM44hcHTWsokmBgRTyNYbxL", "sol": 10.5, "tx_day": 3.0, "n": 3, "fail": 0, "last_h": 0.1, "pct": "0.13"}
+SCREEN {"w": "8KUyJuaw1BzVGaYtQHiaC1g5r9fJWzFVAZRnWr4Fw4S3", "sol": 14.9, "tx_day": 6.0, "n": 6, "fail": 0, "last_h": 0.1, "pct": "0.08"}
+SCREEN {"w": "HjJx9Mn9UvLvFVbZtfxLPkc9j8jaSN9SmwxYr8xT5Hsm", "sol": 35.6, "tx_day": 50.6, "n": 1000, "fail": 17, "last_h": 0.1, "pct": "0.07"}
+SCREEN {"w": "5fUud4Q3ozjEh1mBgphfdT5wfBj7CpEkTakEJxofKRp", "sol": 47.5, "tx_day": 88.9, "n": 1000, "fail": 11, "last_h": 5.6, "pct": "0.05"}
+SCREEN {"w": "H12YcVACq4htzEEfKyDxzP9JftbPLcyVdpNWEcKoMNJb", "sol": 77.1, "tx_day": 16.0, "n": 16, "fail": 1, "last_h": 0.2, "pct": "0.04"}
+SCREEN {"w": "6qq5Dr8wLbGJGfbT2saMR2rBY6pqxSkdP9c1vuJTuKw2", "sol": 13.6, "tx_day": 6.0, "n": 6, "fail": 0, "last_h": 0.0, "pct": "0.04"}
+SCREEN {"w": "Hg5pyswtADB5hpxzaFFZsvT3rYE56dz97sW69ze1Cutc", "sol": 17.8, "tx_day": 15.0, "n": 15, "fail": 0, "last_h": 0.1, "pct": "0.03"}
+yvFu newest 1000 sigs span 12-14 16:53 to 12-15 03:20
+
+#### H12YcVACq4htzEEfKyDxzP9JftbPLcyVdpNWEcKoMNJb  17 tx
+    {"t": "12-15 02:50", "sol": 4.595, "tok": {}, "cp": "F91ArQ2bn5b2D1Jxn1SSVzS72wA6qHJasigDcWRszAhY", "err": false, "payer": "F91ArQ2b"}
+    {"t": "12-15 02:50", "sol": 5.535, "tok": {}, "cp": "CABwTYMi2f75Mhgu67b9Lq6NKX318pZ4T95F85tLtroF", "err": false, "payer": "CABwTYMi"}
+    {"t": "12-15 02:50", "sol": 5.477, "tok": {}, "cp": "3f6znHiLrp1uWYhhcNV7meSUPGEtGgQvXvhFfLHCiqMY", "err": false, "payer": "3f6znHiL"}
+    {"t": "12-15 02:50", "sol": 9.547, "tok": {}, "cp": "8AQWJiPKsZoycbsCjC35eKLLcZuWEjw3p9dHY1JkT3rj", "err": false, "payer": "8AQWJiPK"}
+    {"t": "12-15 02:50", "sol": 10.041, "tok": {}, "cp": "3dxbzXSQVts3rWhMxii2LVUgSfFJMDYuGyGyvmswkfiX", "err": false, "payer": "3dxbzXSQ"}
+    {"t": "12-15 02:50", "sol": 9.478, "tok": {}, "cp": "DQbuTbR2Sxbf1aEENFbFJAa5Qv5S8yw5xHT7RKttUbHq", "err": false, "payer": "DQbuTbR2"}
+    {"t": "12-15 02:50", "sol": 10.436, "tok": {}, "cp": "FeXdGrAC9KcUfKEL1vRRV5UgnCRae7JVKcqjygzH1WTQ", "err": false, "payer": "FeXdGrAC"}
+    {"t": "12-15 02:50", "sol": 6.575, "tok": {}, "cp": "j8LZcLXe2QhYab7T2znRxfYAcAbxyVmo6x7wj3zDBHw", "err": false, "payer": "j8LZcLXe"}
+    {"t": "12-15 02:50", "sol": 12.484, "tok": {}, "cp": "B5qJKzvZG5HTSow7Vmy2xCymSLy7MaxQkQEZppfnjKi1", "err": false, "payer": "B5qJKzvZ"}
+    {"t": "12-15 02:50", "sol": 5.882, "tok": {}, "cp": "HzzdJqP4oN3t5o6zQzPqSVxRMMm7bayEhGorH2CHKb1x", "err": false, "payer": "HzzdJqP4"}
+    {"t": "12-15 02:59", "sol": -0.0, "tok": {}, "cp": null, "err": true, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -2.381, "tok": {"yvFuZg": 345343}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.11, "tok": {"yvFuZg": 15606}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.07, "tok": {"yvFuZg": 9982}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.2, "tok": {"yvFuZg": 28605}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.14, "tok": {"yvFuZg": 20018}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:18", "sol": -0.47, "tok": {"yvFuZg": 80678}, "cp": null, "err": false, "payer": "self"}
+
+#### HFbNSqTk49Ptj4g6QCNvb37B8JQigD3545MYqS13e5Qp  9 tx
+    {"t": "12-15 00:53", "sol": 10.002, "tok": {}, "cp": "AbhYt3gq9YHfKSU1vnzsrGfETAxm5m6LLniBNn5YRFo7", "err": false, "payer": "AbhYt3gq"}
+    {"t": "12-15 00:53", "sol": 38.619, "tok": {}, "cp": "jsERsiD2gWjsFxoGFL78oGcFXi8h6H9b1Aj23j4sjjv", "err": false, "payer": "jsERsiD2"}
+    {"t": "12-15 00:53", "sol": 13.833, "tok": {}, "cp": "HWKcMicY69STUVfSaK99uocuwsvRBQZKuwx5jAdC8Y8m", "err": false, "payer": "HWKcMicY"}
+    {"t": "12-15 00:53", "sol": 17.566, "tok": {}, "cp": "Hy7NbgHXzZY9bz9zWqgpSMK43TfY8jAhLbPkAZEmBuY", "err": false, "payer": "Hy7NbgHX"}
+    {"t": "12-15 02:59", "sol": -25.001, "tok": {"yvFuZg": 4879117}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:02", "sol": -0.51, "tok": {"yvFuZg": 80439}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -3.6, "tok": {"yvFuZg": 515626}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.14, "tok": {"yvFuZg": 19841}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.13, "tok": {"yvFuZg": 17419}, "cp": null, "err": false, "payer": "self"}
+
+#### 7B4CpzNyaZGsvCsGiMNWPQxWFUUxcvwYJSpsXJ74PNvo  20 tx
+    {"t": "12-15 02:51", "sol": 6.208, "tok": {}, "cp": "6VwJ9idDShKeMWzFby9hftPv12CfLDdBK9Do8jpfSmEu", "err": false, "payer": "6VwJ9idD"}
+    {"t": "12-15 02:51", "sol": 7.708, "tok": {}, "cp": "2DFEQChCoRoPisU1397hnSJDs1d9x8PzMJJyUBHp1Tww", "err": false, "payer": "2DFEQChC"}
+    {"t": "12-15 02:51", "sol": 11.923, "tok": {}, "cp": "3E3yPRmRH6gEEZzhyoM5oJCy1w7PhNNuwGRSo8zR8DKz", "err": false, "payer": "3E3yPRmR"}
+    {"t": "12-15 02:51", "sol": 8.379, "tok": {}, "cp": "3vp6mZA7spVT825j1uB7KocaLunbHS56B9zSHac62QbX", "err": false, "payer": "3vp6mZA7"}
+    {"t": "12-15 02:51", "sol": 18.262, "tok": {}, "cp": "f2dnARqGm84CaE8TYu3tL29XtF2eXVA425pjsrYtFNn", "err": false, "payer": "f2dnARqG"}
+    {"t": "12-15 02:51", "sol": 4.052, "tok": {}, "cp": "2WdkuwdRPgE9Emd7T6wFkFi7sVzmHENWPXFcAHrSDCGL", "err": false, "payer": "2WdkuwdR"}
+    {"t": "12-15 02:51", "sol": 0.043, "tok": {}, "cp": "Eccy4wNb8KYrvnmAA5rvfzB767hjvar2SjjU2NN1T4Fy", "err": false, "payer": "Eccy4wNb"}
+    {"t": "12-15 02:51", "sol": 8.828, "tok": {}, "cp": "GdchDFMPRDorguwcrxCepBRzMmx2frCaAeZ7AfDTpyB6", "err": false, "payer": "GdchDFMP"}
+    {"t": "12-15 02:51", "sol": 2.938, "tok": {}, "cp": "2WiRhJP8cfkP7FAwiQ1KaC2GzHFAx6yP66DXrPxh45r5", "err": false, "payer": "2WiRhJP8"}
+    {"t": "12-15 02:51", "sol": 11.708, "tok": {}, "cp": "2boCUM34T5HLACk8ieixSySq5dsyQg29dmZN1X35Ps4s", "err": false, "payer": "2boCUM34"}
+    {"t": "12-15 02:53", "sol": -0.131, "tok": {"KnJQ51": 44434}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 02:54", "sol": -0.16, "tok": {"KnJQ51": 78756}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 02:54", "sol": -4.17, "tok": {"KnJQ51": 1595243}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 02:54", "sol": -5.49, "tok": {"KnJQ51": 1899892}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 02:54", "sol": -0.08, "tok": {"KnJQ51": 25910}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 02:59", "sol": -25.001, "tok": {"yvFuZg": 6321436}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.62, "tok": {"yvFuZg": 84473}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.78, "tok": {"yvFuZg": 106185}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.98, "tok": {"yvFuZg": 134176}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -1.5, "tok": {"yvFuZg": 202977}, "cp": null, "err": false, "payer": "self"}
+
+#### oKEiRfiviYgnz4eKGnRAC9YW5HEcf67tX4DkDs2765P  47 tx
+    {"t": "12-15 02:53", "sol": 1.042, "tok": {}, "cp": "HfQ7iMNZtWibNNX4mmubrPQNKCUzpBajQMVXLsJmomY7", "err": false, "payer": "HfQ7iMNZ"}
+    {"t": "12-15 02:53", "sol": 1.988, "tok": {}, "cp": "GZQa6C7FC9HjdEWsNavayxmRB1RQ9YJ2Pj9ZBS5Q3q1K", "err": false, "payer": "GZQa6C7F"}
+    {"t": "12-15 02:53", "sol": 1.798, "tok": {}, "cp": "FxhhbKf7jTNtAXCuyJAk1RUNB8Qu3bCgNLpgcrTYA3WA", "err": false, "payer": "FxhhbKf7"}
+    {"t": "12-15 02:53", "sol": 2.899, "tok": {}, "cp": "BnhgAxg3oxs3BtNxC2XxGRJNZJHHJ5nzaD3DPXsNfZcc", "err": false, "payer": "BnhgAxg3"}
+    {"t": "12-15 02:53", "sol": 3.178, "tok": {}, "cp": "wrrimMmoomkMwB8Rov79GeX37BxXc6un9TpQMFQhoa3", "err": false, "payer": "wrrimMmo"}
+    {"t": "12-15 02:53", "sol": 4.838, "tok": {}, "cp": "F4NmuMGmaG2tBxVp3BJqcjrFsY2J7C2zAt51QgKUsvn1", "err": false, "payer": "F4NmuMGm"}
+    {"t": "12-15 02:53", "sol": 1.28, "tok": {}, "cp": "H439rxxpvDHe4vx2g2o5cbUtSWy8z4gKU85pdjyvhHoQ", "err": false, "payer": "H439rxxp"}
+    {"t": "12-15 02:53", "sol": 1.873, "tok": {}, "cp": "5mmo9uR3oALQMojvzz1kPiswttDGSrzz1Awutpawfyq8", "err": false, "payer": "5mmo9uR3"}
+    {"t": "12-15 02:53", "sol": 1.978, "tok": {}, "cp": "2N72jgNX154azNKwu9AaZ8YNbKDqUZ9Kgs8xHNbM7CGs", "err": false, "payer": "2N72jgNX"}
+    {"t": "12-15 02:53", "sol": 1.961, "tok": {}, "cp": "4TFuzkZ1GdkzE9Ty8uZBhwChtHQsAjfpNeS7jk8ryZmQ", "err": false, "payer": "4TFuzkZ1"}
+    {"t": "12-15 02:53", "sol": 1.058, "tok": {}, "cp": "BENYGLmEgK8f4NNHFV1f75sxD4TPdXNaSzcrqBBXnVAG", "err": false, "payer": "BENYGLmE"}
+    {"t": "12-15 02:53", "sol": 1.193, "tok": {}, "cp": "8VkASgMdDz9jHJrsdTpGG33NqY7Nj37MamvhyJcvBvZB", "err": false, "payer": "8VkASgMd"}
+    {"t": "12-15 02:53", "sol": 1.077, "tok": {}, "cp": "pusbmNU2XCUJRs5AR8wyGeGydiyrjMV4qWdJnn9nUsZ", "err": false, "payer": "pusbmNU2"}
+    {"t": "12-15 02:53", "sol": 1.867, "tok": {}, "cp": "5EjjHqM3EkCP5XXoZHryEWkYXZi1sSpvGXMrJqhGnzTZ", "err": false, "payer": "5EjjHqM3"}
+    {"t": "12-15 02:53", "sol": 1.096, "tok": {}, "cp": "C1umtYf6eFfKLant2fJJ9zVMLFmiAUPimQcqGa4m3CPq", "err": false, "payer": "C1umtYf6"}
+    {"t": "12-15 02:53", "sol": 1.083, "tok": {}, "cp": "J3d4wYXy7YyohkKLgYqEMWmtTgWJVLS8hGT19hqgkaDJ", "err": false, "payer": "J3d4wYXy"}
+    {"t": "12-15 02:53", "sol": 2.608, "tok": {}, "cp": "9FidRomYK2SRG9qwyxJxCdSnu1LoM7zo83CVp72SXjyG", "err": false, "payer": "9FidRomY"}
+    {"t": "12-15 02:53", "sol": 1.226, "tok": {}, "cp": "DnedN47y1uARMmmTCbXmLNML8UDDVf4tenjp2REoRSho", "err": false, "payer": "DnedN47y"}
+    {"t": "12-15 02:53", "sol": 0.998, "tok": {}, "cp": "B754vVnCzKaSVZu5DaVj6zHHkhBqqNf7Be5ao9USZFQ1", "err": false, "payer": "B754vVnC"}
+    {"t": "12-15 02:53", "sol": 2.278, "tok": {}, "cp": "7NcnZotAB5ReF6VdasxZgQaC12vbVu3f5DB7kLFY9gs5", "err": false, "payer": "7NcnZotA"}
+    {"t": "12-15 02:53", "sol": 0.992, "tok": {}, "cp": "GMHmue4iQoHnnBa2P6oib8Gg77e7DpNf5VJTu5yVqr8b", "err": false, "payer": "GMHmue4i"}
+    {"t": "12-15 02:53", "sol": 1.198, "tok": {}, "cp": "BfrB2YcLrrpvJ9RPt9FdwYKf1rAwTdhjoAEBo4DRVtLA", "err": false, "payer": "BfrB2YcL"}
+    {"t": "12-15 02:53", "sol": 1.178, "tok": {}, "cp": "DRpqgLeN7hhBvovYKbgFEbqS4LXiGpg97FuHuYFujczz", "err": false, "payer": "DRpqgLeN"}
+    {"t": "12-15 02:53", "sol": 2.868, "tok": {}, "cp": "3jZ36xb2x5jQ1YxRNoh9Gx1Fa9D47h4tVEKEec4e9fGE", "err": false, "payer": "3jZ36xb2"}
+    {"t": "12-15 02:53", "sol": 0.977, "tok": {}, "cp": "EaJtK69dGER2TRcRFTYe7tcnyTs6G2jqx2dLGr7QBRVo", "err": false, "payer": "EaJtK69d"}
+    ... 22 more; last {"t": "12-15 03:07", "sol": -1.54, "tok": {"yvFuZg": 206108}, "cp": null, "err": false, "payer": "self"}
+
+#### 2ywveKWfeWQy27e5est9fwNK65g913j4SBxp4kcPzcNg  7 tx
+    {"t": "12-15 00:48", "sol": 37.796, "tok": {}, "cp": "22hvJMhNoZzqmsc9iRMjyAVnotj1jTnwxpofjP1VnzWD", "err": false, "payer": "22hvJMhN"}
+    {"t": "12-15 00:48", "sol": 12.214, "tok": {}, "cp": "8QRZKaLYNHe7chPqhvyjMRLMagUsRv4xzjJvoUDKDRe", "err": false, "payer": "8QRZKaLY"}
+    {"t": "12-15 02:59", "sol": -25.002, "tok": {"yvFuZg": 6742751}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.16, "tok": {"yvFuZg": 23459}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.67, "tok": {"yvFuZg": 95126}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.14, "tok": {"yvFuZg": 20014}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.18, "tok": {"yvFuZg": 26417}, "cp": null, "err": false, "payer": "self"}
+
+#### 8uK5XaqEXEACcHATc8m4CdACjR2C1Mhbnko2PC1yMxtn  59 tx
+    {"t": "12-14 16:25", "sol": 4.615, "tok": {}, "cp": "6dnBUwVx7VT4d4pYqK1NzRLeDXRpmp3R41TvmQ6YSvJE", "err": false, "payer": "6dnBUwVx"}
+    {"t": "12-14 16:25", "sol": 4.888, "tok": {}, "cp": "EcJ5pASNPatnY9V4KMrJ4neKeurxucVeC45W3kHLw3VN", "err": false, "payer": "EcJ5pASN"}
+    {"t": "12-14 16:25", "sol": 2.381, "tok": {}, "cp": "6SzZ6FvCB1FLqm7dS8xarKA1vZdTneXjD4WYUgkEttGq", "err": false, "payer": "6SzZ6FvC"}
+    {"t": "12-14 16:25", "sol": 1.978, "tok": {}, "cp": "HSHtHQmi9ViZVRguEaj9zCyBz8HGgjnMJugNeUY7xD8j", "err": false, "payer": "HSHtHQmi"}
+    {"t": "12-14 16:25", "sol": 2.849, "tok": {}, "cp": "8vpDHrnYvKD2BcLcGnqsgpS8TQwRXKqLQSqSQrov4ppi", "err": false, "payer": "8vpDHrnY"}
+    {"t": "12-14 16:25", "sol": 1.798, "tok": {}, "cp": "CqmJxaw8Zi6E7ZoTqB5oFdd6mR911SRGeLdH3GitWX1f", "err": false, "payer": "CqmJxaw8"}
+    {"t": "12-14 16:25", "sol": 2.836, "tok": {}, "cp": "FKEZJ1PgHWuSnyLc2mmHMjHYJZWAxknR4WzoqCrBtQ9n", "err": false, "payer": "FKEZJ1Pg"}
+    {"t": "12-14 16:25", "sol": 3.385, "tok": {}, "cp": "AqLYSFGHdSke96tmstvbmvVuZFhs8PvnEZgCHb2dzYoi", "err": false, "payer": "AqLYSFGH"}
+    {"t": "12-14 16:25", "sol": 4.818, "tok": {}, "cp": "5tBgurcA1jU1C5j6Kgw8CSKZJxAk5ZXTNqLrpy2ZGKid", "err": false, "payer": "5tBgurcA"}
+    {"t": "12-14 16:25", "sol": 3.493, "tok": {}, "cp": "2rn2bG55nYh4faVLwt4bythgesL4NPumb714rNqznVBj", "err": false, "payer": "2rn2bG55"}
+    {"t": "12-14 16:25", "sol": 2.158, "tok": {}, "cp": "HozGpw4wGjuyMK1pNPVjLKngA1McrJz4xa7BJsvHtWuu", "err": false, "payer": "HozGpw4w"}
+    {"t": "12-14 16:25", "sol": 2.718, "tok": {}, "cp": "3WKZpg8vxKCeLyEaa42P9rhvFLkcanGQArso7TFL2C7C", "err": false, "payer": "3WKZpg8v"}
+    {"t": "12-14 16:25", "sol": 3.628, "tok": {}, "cp": "Hx7cumizkbPZ3EZR6Unw52VZorWNA1AwcGLLE7FnViEN", "err": false, "payer": "Hx7cumiz"}
+    {"t": "12-14 16:25", "sol": 1.688, "tok": {}, "cp": "F5PHh8pfJZ3vrLpS3tVqgJt4gdmEE8S9VsX8gZBxHnW3", "err": false, "payer": "F5PHh8pf"}
+    {"t": "12-14 16:25", "sol": 1.55, "tok": {}, "cp": "7tdhLftmBXPfnN4KQEREerwt1vbwoN874QQnqXo6ZzFC", "err": false, "payer": "7tdhLftm"}
+    {"t": "12-14 16:25", "sol": 1.798, "tok": {}, "cp": "2SUPUb4SUW3avvRmWjfiaNruJCyuJRzFqdw79mi99XrY", "err": false, "payer": "2SUPUb4S"}
+    {"t": "12-14 16:25", "sol": 2.578, "tok": {}, "cp": "2MAiF5B6dwc8B4j8BSSgGEohcQKM7UBXzw7vmcq2muo8", "err": false, "payer": "2MAiF5B6"}
+    {"t": "12-14 16:25", "sol": 1.252, "tok": {}, "cp": "shRHafTVsLiWYnZdtfX2TqHb5TQkgKmM57yJVaoRURL", "err": false, "payer": "shRHafTV"}
+    {"t": "12-14 16:25", "sol": 2.048, "tok": {}, "cp": "21jvCiAyxWu5GbvbKa62TuF28Rh1nht13KHoXiLRppm9", "err": false, "payer": "21jvCiAy"}
+    {"t": "12-14 16:25", "sol": 2.198, "tok": {}, "cp": "DGawzHfLWr1W6svi5Mwv2JFquwBPR3dQVzNARAJbBmu4", "err": false, "payer": "DGawzHfL"}
+    {"t": "12-14 16:25", "sol": 2.908, "tok": {}, "cp": "72XEyHLYgLPrzFarxTCv4Jm4s616e6Lu1HAKJqPhb82Q", "err": false, "payer": "72XEyHLY"}
+    {"t": "12-14 16:25", "sol": 1.768, "tok": {}, "cp": "FDD1JtTPyfn4TZNcx5S8uKqSP6Hxk9GWf6Ykud3beHFf", "err": false, "payer": "FDD1JtTP"}
+    {"t": "12-14 16:25", "sol": 4.704, "tok": {}, "cp": "GJMktSzeq7rxEcrXyGm2GvJoeEfShRPyAWYd5dyJmGj5", "err": false, "payer": "GJMktSze"}
+    {"t": "12-14 16:25", "sol": 2.908, "tok": {}, "cp": "55n2EEjcxLvF3k5QwwuY7YwwqvrekkEpjMAs5S9LktrW", "err": false, "payer": "55n2EEjc"}
+    {"t": "12-14 16:25", "sol": 1.108, "tok": {}, "cp": "EY7zMyMNTTBgBiZ281kZx1Z4mUa2ATuZeMG1BShex8zf", "err": false, "payer": "EY7zMyMN"}
+    ... 34 more; last {"t": "12-15 03:20", "sol": 0.0, "tok": {}, "cp": null, "err": false, "payer": "eTGGyVSR"}
+
+#### Hg5pyswtADB5hpxzaFFZsvT3rYE56dz97sW69ze1Cutc  15 tx
+    {"t": "12-14 17:29", "sol": 1.913, "tok": {}, "cp": "4NDvDDNBZshcax33bcQFesf6b7mMUfJnRPeJhSGFshFz", "err": false, "payer": "4NDvDDNB"}
+    {"t": "12-14 17:29", "sol": 1.042, "tok": {}, "cp": "9z8NnGPH7XZMafZfjuiCgFew7dKU5bULcJXpPdM23BAC", "err": false, "payer": "9z8NnGPH"}
+    {"t": "12-14 17:29", "sol": 1.134, "tok": {}, "cp": "HgiYxt9PhZZGXSFFgWitn4Qax4a9q1pWnWN4Jo9T8y9U", "err": false, "payer": "HgiYxt9P"}
+    {"t": "12-14 17:29", "sol": 0.53, "tok": {}, "cp": "HYK1mvkrTpRVRRYk8HQmCVr56pAGVrdD8fqAjvLw6Peb", "err": false, "payer": "HYK1mvkr"}
+    {"t": "12-14 17:30", "sol": 1.608, "tok": {}, "cp": "GX5V3yQnWrxVnSSk1MoQiDUmJvnrYp1c8BTGrnd5JWPW", "err": false, "payer": "GX5V3yQn"}
+    {"t": "12-14 17:30", "sol": 0.572, "tok": {}, "cp": "22KMj4UD8yPGwHjnErSfXfN1yiHvT1PRv9KwWNDTK71o", "err": false, "payer": "22KMj4UD"}
+    {"t": "12-14 17:30", "sol": 4.878, "tok": {}, "cp": "ASC1vHV6YaXjMgpHTbtmK3QM4NmfPHLpGmgiggAcKzao", "err": false, "payer": "ASC1vHV6"}
+    {"t": "12-14 17:30", "sol": 1.228, "tok": {}, "cp": "D3my9GvxVwzhN2b6x6yvh3chjjnuedSAKsomvGWRbyUL", "err": false, "payer": "D3my9Gvx"}
+    {"t": "12-14 17:30", "sol": 3.586, "tok": {}, "cp": "5D2zPzBmbRyh5t75BHDBR3fmVXUwszLDtyegqNZy3Qds", "err": false, "payer": "5D2zPzBm"}
+    {"t": "12-14 17:30", "sol": 3.533, "tok": {}, "cp": "CQKAokTEtzUDDbN8Tgh8AiWAZKEyxDRxDKZEB3w5PmG9", "err": false, "payer": "CQKAokTE"}
+    {"t": "12-15 03:07", "sol": -0.071, "tok": {"yvFuZg": 9986}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.15, "tok": {"yvFuZg": 21172}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.68, "tok": {"yvFuZg": 100238}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.54, "tok": {"yvFuZg": 80313}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.74, "tok": {"yvFuZg": 118441}, "cp": null, "err": false, "payer": "self"}
+
+#### 8KUyJuaw1BzVGaYtQHiaC1g5r9fJWzFVAZRnWr4Fw4S3  6 tx
+    {"t": "12-15 00:53", "sol": 20.005, "tok": {}, "cp": "4d1KCWtbfgGrPaJW8qGzQdGdD4DLvVQftj8JE4AwmWYP", "err": false, "payer": "4d1KCWtb"}
+    {"t": "12-15 03:02", "sol": -3.191, "tok": {"yvFuZg": 483505}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:07", "sol": -0.08, "tok": {"yvFuZg": 11285}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.58, "tok": {"yvFuZg": 97123}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.97, "tok": {"yvFuZg": 160262}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.28, "tok": {"yvFuZg": 48147}, "cp": null, "err": false, "payer": "self"}
+
+#### 6qq5Dr8wLbGJGfbT2saMR2rBY6pqxSkdP9c1vuJTuKw2  6 tx
+    {"t": "12-14 17:32", "sol": 16.005, "tok": {}, "cp": "8C9HxUwKqF8NDNd922V4NsSWtR87vyD3kuiB35TWDcRg", "err": false, "payer": "8C9HxUwK"}
+    {"t": "12-15 03:08", "sol": -0.721, "tok": {"yvFuZg": 105420}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.99, "tok": {"yvFuZg": 164462}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:09", "sol": -0.47, "tok": {"yvFuZg": 81080}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:14", "sol": -0.18, "tok": {"yvFuZg": 30994}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:16", "sol": -0.07, "tok": {"yvFuZg": 12034}, "cp": null, "err": false, "payer": "self"}
+
+#### 9wWQ5YucoGskksXgr11LdiM44hcHTWsokmBgRTyNYbxL  3 tx
+    {"t": "12-15 00:53", "sol": 15.005, "tok": {}, "cp": "2TyRu5vbTGR5aUSFdtp46A1B6yyzpYXG1frd1KTp4sNU", "err": false, "payer": "2TyRu5vb"}
+    {"t": "12-15 02:54", "sol": -4.001, "tok": {"yvFuZg": 1156044}, "cp": null, "err": false, "payer": "self"}
+    {"t": "12-15 03:08", "sol": -0.51, "tok": {"yvFuZg": 83915}, "cp": null, "err": false, "payer": "self"}
+
+FUNDERS (first SOL in from):
+  F91ArQ2bn5b2D1Jxn1SSVzS72wA6qHJasigDcWRszAhY  -> 1 wallets: ['H12YcVAC']
+  AbhYt3gq9YHfKSU1vnzsrGfETAxm5m6LLniBNn5YRFo7  -> 1 wallets: ['HFbNSqTk']
+  6VwJ9idDShKeMWzFby9hftPv12CfLDdBK9Do8jpfSmEu  -> 1 wallets: ['7B4CpzNy']
+  HfQ7iMNZtWibNNX4mmubrPQNKCUzpBajQMVXLsJmomY7  -> 1 wallets: ['oKEiRfiv']
+  22hvJMhNoZzqmsc9iRMjyAVnotj1jTnwxpofjP1VnzWD  -> 1 wallets: ['2ywveKWf']
+  6dnBUwVx7VT4d4pYqK1NzRLeDXRpmp3R41TvmQ6YSvJE  -> 1 wallets: ['8uK5XaqE']
+  4NDvDDNBZshcax33bcQFesf6b7mMUfJnRPeJhSGFshFz  -> 1 wallets: ['Hg5pyswt']
+  4d1KCWtbfgGrPaJW8qGzQdGdD4DLvVQftj8JE4AwmWYP  -> 1 wallets: ['8KUyJuaw']
+  8C9HxUwKqF8NDNd922V4NsSWtR87vyD3kuiB35TWDcRg  -> 1 wallets: ['6qq5Dr8w']
+  2TyRu5vbTGR5aUSFdtp46A1B6yyzpYXG1frd1KTp4sNU  -> 1 wallets: ['9wWQ5Yuc']
+﻿2026-12-15T03:22:20.2310557Z Post job cleanup.
+(node:2244) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+﻿2026-12-15T03:22:20.3387566Z Post job cleanup.
+[command]/usr/bin/git version
+git version 2.56.1
+Temporarily overriding HOME='/home/runner/work/_temp/3e213c1f-4fed-40c0-b9e0-7a245360fbd9' before making global git config changes
+Adding repository directory to the temporary git global config as a safe directory
+[command]/usr/bin/git config --global --add safe.directory /home/runner/work/pumpfun-bot/pumpfun-bot
+[command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+[command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+LIMITS 5fUud4Q3ozjEh1mBgphfdT5wfBj7CpEkTakEJxofKRp balance 47.48 SOL, 88.9 tx/day, 1000 sigs
+
+######## 5fUud4Q3 (buys Bqj8's coins first; 47.5 SOL, 88.9 tx/day)
+Wallet: 5fUud4Q3ozjEh1mBgphfdT5wfBj7CpEkTakEJxofKRp
+Data:   Solana RPC https://api.mainnet-beta.solana.com; 219 swaps from 300 transactions, 2026-12-11 to 2026-12-14 (UTC)
+Skipped: no token change x80, token and SOL moved the same way x1
+
+VERDICT: NOT WORTH COPYING   (score 20/100)
+  - The wallet itself lost 15.65 SOL over 32 closed positions. Copying a loser just copies the loss.
+  - Copying 1m late and paying realistic slippage and fees would have lost money (-9.8%). Whatever edge the wallet has, a copier does not get it.
+
+1. Realized PnL (rebuilt from the swaps, in SOL)
+   closed positions 32   still open 5 (ignored)
+   net PnL -15.65 SOL on 107.86 SOL spent (-14.5%), after network fees
+   median position -28.8%   avg win +2.56   avg loss -1.88   profit factor 0.62   median hold 20 min
+2. Win rate: 31% (10/32); 95% range for the true win rate: 18% to 49%
+
+3. Copy-delay test: copy every trade N later, +1.5% slippage each side, 0.001 SOL fee per tx
+   prices from: market candles
+   delay      copier PnL   return on cost   win rate
+   ----------------------------------------------------
+   5s             -9.93         -17.3%       34%
+   30s            -4.96          -8.6%       38%
+   1m             -5.59          -9.8%       38%  <- reference
+   5m             -8.51         -14.8%       34%
+   (copier sizes each buy to about 0.25 SOL; the wallet's own size is not copied)
+
+4. Fees and slippage
+   the wallet paid 0.0022 SOL in network fees (0.00% of its volume)
+   a copier's assumed costs eat 2.9% of the money it puts to work, even with zero delay
+
+5. Concentration
+   best single trade +19.32 SOL = 75% of all gross profit
+   PnL without the best trade -34.97 SOL; without the best 3 -39.15 SOL
+
+Note: Only the newest 300 transactions were read. Older history was not looked at (raise --max-tx).
+
+Read-only check of public data. Not financial advice. A past record does not predict the future.
+LIMITS HjJx9Mn9UvLvFVbZtfxLPkc9j8jaSN9SmwxYr8xT5Hsm balance 35.58 SOL, 50.6 tx/day, 1000 sigs
+
+######## HjJx9Mn9 (buys Bqj8's coins first; 35.6 SOL, 50.6 tx/day)
+Wallet: HjJx9Mn9UvLvFVbZtfxLPkc9j8jaSN9SmwxYr8xT5Hsm
+Data:   Solana RPC https://api.mainnet-beta.solana.com; 247 swaps from 299 transactions, 2026-12-10 to 2026-12-15 (UTC)
+Skipped: no token change x51, token and SOL moved the same way x1
+
+VERDICT: NOT WORTH COPYING   (score 20/100)
+  - The wallet itself lost 6.39 SOL over 20 closed positions. Copying a loser just copies the loss.
+  - Copying 1m late and paying realistic slippage and fees would have lost money (-11.9%). Whatever edge the wallet has, a copier does not get it.
+  - Only 20 closed positions. Under 30 could easily be luck: the win rate could really be anywhere from 34% to 74%.
+
+1. Realized PnL (rebuilt from the swaps, in SOL)
+   closed positions 20  <-- could be luck   still open 3 (ignored)
+   net PnL -6.39 SOL on 136.60 SOL spent (-4.7%), after network fees
+   median position +3.2%   avg win +0.95   avg loss -1.88   profit factor 0.62   median hold 4 min
+2. Win rate: 55% (11/20); 95% range for the true win rate: 34% to 74%
+
+3. Copy-delay test: copy every trade N later, +1.5% slippage each side, 0.001 SOL fee per tx
+   prices from: market candles
+   delay      copier PnL   return on cost   win rate
+   ----------------------------------------------------
+   5s             -8.22          -7.9%       50%
+   30s            -8.41          -8.1%       45%
+   1m            -12.29         -11.9%       40%  <- reference
+   5m            -20.63         -19.9%       25%
+   (copier sizes each buy to about 0.25 SOL; the wallet's own size is not copied)
+
+4. Fees and slippage
+   the wallet paid 0.0052 SOL in network fees (0.00% of its volume)
+   a copier's assumed costs eat 3.0% of the money it puts to work, even with zero delay
+
+5. Concentration
+   best single trade +5.53 SOL = 53% of all gross profit
+   PnL without the best trade -11.92 SOL; without the best 3 -14.87 SOL
+
+Read-only check of public data. Not financial advice. A past record does not predict the future.
