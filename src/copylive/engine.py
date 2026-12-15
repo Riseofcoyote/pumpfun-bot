@@ -570,21 +570,40 @@ class CopyLive(fl.FarmLive):
         if leader:
             p["leader_sell_sol"] += leader["sol"]
             p["leader_sell_tokens"] += leader["tokens"]
+        unconfirmed: list[str] = []
         for attempt, bps in enumerate(SELL_SLIPPAGE_BPS):
             held = (
                 self.chain.token_balance(self.owner, mint) if ENABLED else p["tokens"]
             )
+            late = None
             if held is not None and held < p["tokens"]:
-                p["tokens"] = held  # sold by hand or by an unconfirmed earlier sell
-            if p["tokens"] <= 0:
+                # An earlier attempt that came back UNCONFIRMED may have landed since:
+                # book its proceeds and stop, or this call sells the share twice.
+                for s in unconfirmed:
+                    f = self.our_fill(s, mint, tries=3)
+                    if f and f["raw"] < 0:
+                        late = (s, f)
+                        break
+                if late is None:
+                    p["tokens"] = held  # sold by hand; finish() writes the rest off
+            if late is None and p["tokens"] <= 0:
                 self.finish(mint, why + " (none left)")
                 return True
-            amount = p["tokens"] if full else max(1, int(p["tokens"] * share))
-            q = self.quote(mint, WSOL, amount, bps)
-            if not q:
-                time.sleep(3)
-                continue
-            if ENABLED:
+            if late is not None:
+                sig, fill = late
+                status = "SUCCESS"
+                sold_raw, got, ts = -fill["raw"], fill["sol"], fill["ts"]
+                ui = -fill["ui"]
+                logger.warning(f"[sell] {mint} earlier attempt {sig} landed late")
+            else:
+                amount = p["tokens"] if full else max(1, int(p["tokens"] * share))
+                q = self.quote(mint, WSOL, amount, bps)
+                if not q:
+                    time.sleep(3)
+                    continue
+            if late is not None:
+                pass
+            elif ENABLED:
                 sig, status = self.swap(q)
                 fill = (
                     self.our_fill(sig, mint) if sig and status != "REVERTED" else None
@@ -594,10 +613,16 @@ class CopyLive(fl.FarmLive):
                     ui = -fill["ui"]
                 else:
                     after = self.chain.token_balance(self.owner, mint)
-                    if status != "SUCCESS" or after is None or after >= p["tokens"]:
+                    if (
+                        status == "REVERTED"
+                        or after is None
+                        or after >= p["tokens"]
+                    ):
                         logger.warning(
                             f"[sell] {mint} attempt {attempt + 1} {status} {sig}"
                         )
+                        if sig and status == "UNCONFIRMED":
+                            unconfirmed.append(str(sig))
                         time.sleep(3)
                         continue
                     # Landed but its transaction is unreadable: count it at the quote.
