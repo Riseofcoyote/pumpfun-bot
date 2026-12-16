@@ -55,5 +55,7 @@ for mint in sys.argv[2:]:
         pre = {b["accountIndex"]: int(b["uiTokenAmount"]["amount"]) for b in tx["meta"].get("preTokenBalances") or [] if b["mint"] == mint and b.get("owner") == owner}
         post = {b["accountIndex"]: int(b["uiTokenAmount"]["amount"]) for b in tx["meta"].get("postTokenBalances") or [] if b["mint"] == mint and b.get("owner") == owner}
         d = sum(post.values()) - sum(pre.values())
+        oi = [k["pubkey"] for k in keys].index(owner) if owner in [k["pubkey"] for k in keys] else None
+        sol = (tx["meta"]["postBalances"][oi] - tx["meta"]["preBalances"][oi]) / 1e9 if oi is not None else 0.0
         when = time.strftime("%m-%d %H:%M:%S", time.gmtime(tx.get("blockTime") or 0))
-        print(f"  {when} {s['signature'][:16]} err={tx['meta']['err'] is not None} signer={','.join(x[:8] for x in signer)} tokens {d:+d} progs={','.join(p[:6] for p in progs)}")
+        print(f"  {when} {s['signature'][:16]} err={tx['meta']['err'] is not None} signer={','.join(x[:8] for x in signer)} tokens {d:+d} sol {sol:+.4f} progs={','.join(p[:6] for p in progs)}")
