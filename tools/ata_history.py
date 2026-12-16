@@ -44,10 +44,10 @@ for mint in sys.argv[2:]:
     sigs = rpc("getSignaturesForAddress", [str(ata), {"limit": 40}]).get("result") or []
     for s in reversed(sigs):
         tx = rpc("getTransaction", [s["signature"], {"encoding": "jsonParsed",
-                 "maxSupportedTransactionVersion": 0}]).get("result")
+                 "maxSupportedTransactionVersion": 1}]).get("result")
         time.sleep(0.5)
         if not tx:
-            print(" ", s["signature"][:20], "unreadable")
+            print(" ", s["signature"], "unreadable", s.get("blockTime"), s.get("err"))
             continue
         keys = tx["transaction"]["message"]["accountKeys"]
         signer = [k["pubkey"] for k in keys if k.get("signer")]
