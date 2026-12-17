@@ -37,6 +37,7 @@ a restart the same day does not zero it again.
 from __future__ import annotations
 
 import base64
+import calendar
 import csv
 import json
 import logging
@@ -84,6 +85,7 @@ LIMBO_S = 900
 PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"
 PUMP_AMM = "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA"
 WSOL = fl.SOL_MINT
+ATA_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
 USD_MINTS = {
     "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
@@ -193,6 +195,7 @@ class CopyLive(fl.FarmLive):
         self.day_pnl = 0.0
         self.total_pnl = 0.0
         self.reset_done = ""
+        self.restated: list[str] = []
         self.last_crash_check = 0.0
         self.last_exit_retry = 0.0
 
@@ -208,6 +211,7 @@ class CopyLive(fl.FarmLive):
             self.day_pnl = st.get("day_pnl", 0.0)
             self.total_pnl = st.get("total_pnl", 0.0)
             self.reset_done = st.get("reset_done", "")
+            self.restated = st.get("restated", [])
         for mint, p in self.positions.items():
             if "exit_pending" in p:
                 continue
@@ -217,7 +221,9 @@ class CopyLive(fl.FarmLive):
             stuck = lb > 0 and ls >= FULL_EXIT_SHARE * lb and not p.get("sold_ui")
             p["exit_pending"] = "leader sold all" if stuck else None
             if stuck:
-                logger.warning(f"[exit] {mint} leader sold out earlier; retrying our sell")
+                logger.warning(
+                    f"[exit] {mint} leader sold out earlier; retrying our sell"
+                )
         self.roll_day(time.time())
         if RESET_DAY and RESET_DAY == self.day and self.reset_done != RESET_DAY:
             logger.warning(
@@ -236,6 +242,7 @@ class CopyLive(fl.FarmLive):
             "day_pnl": self.day_pnl,
             "total_pnl": self.total_pnl,
             "reset_done": self.reset_done,
+            "restated": self.restated,
         }
         tmp = DATA / "state.json.tmp"
         tmp.write_text(json.dumps(st, indent=1))
@@ -633,11 +640,7 @@ class CopyLive(fl.FarmLive):
                     ui = -fill["ui"]
                 else:
                     after = self.chain.token_balance(self.owner, mint)
-                    if (
-                        status == "REVERTED"
-                        or after is None
-                        or after >= p["tokens"]
-                    ):
+                    if status == "REVERTED" or after is None or after >= p["tokens"]:
                         logger.warning(
                             f"[sell] {mint} attempt {attempt + 1} {status} {sig}"
                         )
@@ -722,30 +725,176 @@ class CopyLive(fl.FarmLive):
             if again is None or again > 0:
                 return False
         gone = p["tokens"] - held
+        seen = set(p.get("hand_sigs", []))
+        found = self.hand_sales(mint, p["opened"] - 60, None, seen)
+        sold_raw = min(gone, sum(r for r, _ in found.values()))
+        got = sum(sol for _, sol in found.values())
+        p["hand_sigs"] = sorted(seen | set(found))[-20:]
         frac = min(1.0, gone / p["tokens"])
         basis = p["cost_sol"] * frac
+        # Tokens whose sale cannot be read leave at cost (no P&L).
+        priced = basis * (sold_raw / gone) if gone else 0.0
+        pnl = got - priced if sold_raw else 0.0
         p["tokens"] = held
         p["cost_sol"] -= basis
-        p["hand_sold_cost"] = p.get("hand_sold_cost", 0.0) + basis
+        p["sold_sol"] += got
+        p["sold_ui"] += sold_raw / 10 ** (p.get("decimals") or 6)
+        p["realized"] += pnl
+        self.book(pnl)
         self.log_copy(
             {
                 "action": "hand_sell",
                 "mint": mint,
                 "status": "SEEN",
+                "sol": round(got, 6),
                 "tokens": gone / 10 ** (p.get("decimals") or 6),
-                "note": f"sold by hand: {frac:.0%} of ours, cost {basis:.4f} SOL left the "
-                "books at no P&L",
+                "pnl_sol": round(pnl, 6),
+                "day_pnl_sol": round(self.day_pnl, 6),
+                "our_sig": ",".join(found),
+                "note": f"sold by hand: {frac:.0%} of ours"
+                + (
+                    ""
+                    if sold_raw >= gone
+                    else f"; {1 - sold_raw / gone:.0%} of it unread, booked at cost"
+                ),
             }
         )
         logger.warning(
-            f"[hand] {mint} {frac:.0%} of ours sold by hand; its {basis:.4f} SOL cost "
-            "leaves the books at no P&L"
+            f"[hand] {mint} {frac:.0%} of ours sold by hand for {got:.4f} SOL pnl {pnl:+.4f}"
+            + ("" if sold_raw >= gone else " (part unread, at cost)")
+            + f"; today {self.day_pnl:+.4f} total {self.total_pnl:+.4f}"
         )
         if held <= 0:
             self.finish(mint, "sold by hand")
             return True
         self.save()
         return False
+
+    def our_sigs(self) -> set[str]:
+        """Signatures of this engine's own buys and sells, from copies.csv."""
+        path = DATA / "copies.csv"
+        if not path.exists():
+            return set()
+        with path.open(newline="") as f:
+            return {
+                s
+                for r in csv.DictReader(f)
+                if r.get("action") in ("buy", "sell")
+                for s in (r.get("our_sig") or "").split(",")
+                if s
+            }
+
+    def hand_sales(
+        self, mint: str, since: float, until: float | None, skip: set[str]
+    ) -> dict[str, tuple[int, float]]:
+        """Sales of mint from our wallet that this engine did not send: {sig: (raw sold, SOL got)}.
+
+        Reads the history of our associated token account for mint between since and
+        until (unix seconds; None = now). SOL got includes fees and any rent refunded
+        in the same transaction. A sale paid in something other than SOL is left out,
+        as is anything unreadable; an empty answer means none could be read.
+        """
+        doc = self.chain.call("getAccountInfo", [mint, {"encoding": "base64"}])
+        prog = (((doc or {}).get("result") or {}).get("value") or {}).get("owner")
+        if not prog:
+            return {}
+        ata = str(
+            Pubkey.find_program_address(
+                [
+                    bytes(Pubkey.from_string(self.owner)),
+                    bytes(Pubkey.from_string(prog)),
+                    bytes(Pubkey.from_string(mint)),
+                ],
+                Pubkey.from_string(ATA_PROGRAM),
+            )[0]
+        )
+        doc = self.chain.call(
+            "getSignaturesForAddress", [ata, {"limit": 100, "commitment": "confirmed"}]
+        )
+        ours = self.our_sigs() | skip
+        out: dict[str, tuple[int, float]] = {}
+        for e in (doc or {}).get("result") or []:
+            sig, bt = e["signature"], e.get("blockTime") or 0
+            if e.get("err") is not None or sig in ours or bt < since:
+                continue
+            if until is not None and bt > until:
+                continue
+            tx = self.get_tx(sig)
+            d = wallet_delta(tx, self.owner, with_fee=True) if tx else None
+            if not d:
+                continue
+            raw = -d["raw"].get(mint, 0)
+            others = set(d["tokens"]) - {mint}
+            if raw > 0 and d["sol"] > 0 and not others:
+                out[sig] = (raw, d["sol"])
+        return out
+
+    def restate_history(self) -> None:
+        """Re-book past coins sold by hand with what their hand sales got.
+
+        Before hand sales were read, such a coin was booked as a total loss when the
+        leader sold ("(none left)"), or briefly at no P&L ("sold by hand"). Each such closed.csv row is redone once: its correction
+        goes into total P&L (not the day's count) and a row into restated.csv.
+        """
+        path = DATA / "closed.csv"
+        if not ENABLED or not path.exists():
+            return
+        done = set(self.restated)
+        with path.open(newline="") as f:
+            rows = [
+                r
+                for r in csv.DictReader(f)
+                if "(none left)" in (r.get("why") or "")
+                or r.get("why") == "sold by hand"
+            ]
+        for r in rows:
+            key = f"{r['mint']}@{r['time_utc']}"
+            if key in done:
+                continue
+            opened = calendar.timegm(
+                time.strptime(r["opened_utc"], "%Y-%m-%dT%H:%M:%SZ")
+            )
+            closed = calendar.timegm(time.strptime(r["time_utc"], "%Y-%m-%dT%H:%M:%SZ"))
+            try:
+                found = self.hand_sales(r["mint"], opened - 60, closed + 60, set())
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(f"[restate] {r['mint']} unreadable: {exc!r}")
+                continue
+            got = sum(sol for _, sol in found.values())
+            old = float(r["profit_sol"])
+            new = float(r["sold_sol"] or 0) + got - float(r["bought_sol"] or 0)
+            fix = new - old if found else 0.0
+            self.total_pnl += fix
+            self.restated.append(key)
+            self._csv(
+                "restated.csv",
+                [
+                    "time_utc",
+                    "mint",
+                    "closed_utc",
+                    "old_profit",
+                    "hand_sol",
+                    "new_profit",
+                    "correction",
+                    "sigs",
+                ],
+                {
+                    "mint": r["mint"],
+                    "closed_utc": r["time_utc"],
+                    "old_profit": round(old, 6),
+                    "hand_sol": round(got, 6),
+                    "new_profit": round(old + fix, 6),
+                    "correction": round(fix, 6),
+                    "sigs": ",".join(found),
+                },
+            )
+            logger.warning(
+                f"[restate] {r['mint']} closed {r['time_utc']}: hand sales got {got:.4f} SOL; "
+                f"profit {old:+.4f} -> {old + fix:+.4f}"
+                + ("" if found else " (no sale found; left as is)")
+                + f"; total {self.total_pnl:+.4f}"
+            )
+            self.save()
 
     def finish(self, mint: str, why: str) -> None:
         """Close out a coin: closed.csv row, drop the position, refund the token account's rent."""
@@ -865,7 +1014,11 @@ class CopyLive(fl.FarmLive):
                 continue
             if ENABLED and not p.get("unconfirmed_sells"):
                 held = self.chain.token_balance(self.owner, mint)
-                if held is not None and held < p["tokens"] and self.hand_sold(mint, held):
+                if (
+                    held is not None
+                    and held < p["tokens"]
+                    and self.hand_sold(mint, held)
+                ):
                     continue
             q = self.quote(mint, WSOL, p["tokens"], SELL_SLIPPAGE_BPS[0])
             if not q:
@@ -892,7 +1045,9 @@ class CopyLive(fl.FarmLive):
         for mint, p in list(self.positions.items()):
             why = p.get("exit_pending")
             if why:
-                self.sell_share(mint, 1.0, why if why.startswith("retry") else f"retry {why}")
+                self.sell_share(
+                    mint, 1.0, why if why.startswith("retry") else f"retry {why}"
+                )
 
     def handle(self, entry: dict, now: float) -> bool:
         """Act on one leader signature; False when its transaction is not readable yet."""
@@ -1000,6 +1155,7 @@ def main() -> None:
         raise SystemExit("COPYLIVE_ENABLED=1 needs SOLANA_PRIVATE_KEY")
     eng = CopyLive(kp)
     eng.load()
+    eng.restate_history()
     eng.run()
 
 
