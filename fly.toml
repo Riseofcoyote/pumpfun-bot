@@ -49,6 +49,8 @@ swap_size_mb = 512
   COPYLIVE_ENABLED = "1"
   COPYLIVE_WALLET = "Bqj8pSbjZR5QNfDKxUMi2AHPowDyhj8eRoFdNEqwAX7q"
   COPYLIVE_SIZE_SOL = "0.25"
+  # Rock, Dec 17: lift that day's -1.5 halt (part of the count was his own hand sells).
+  COPYLIVE_RESET_DAY = "2026-12-17"
   PAPER_SIZE_SOL = "0.2"
   HOURSHADOW_DATA_DIR = "/data/trades/hourshadow"
 

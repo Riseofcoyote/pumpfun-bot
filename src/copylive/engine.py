@@ -29,7 +29,9 @@ restart, buys older than STALE_BUY_S are not copied; sells still are.
 
 Env: COPYLIVE_DATA_DIR, COPYLIVE_ENABLED ("1" trades real funds; anything else
 paper-trades at Jupiter's quote and never loads the key), COPYLIVE_WALLET,
-SOLANA_PRIVATE_KEY, SOLANA_NODE_RPC_ENDPOINT.
+SOLANA_PRIVATE_KEY, SOLANA_NODE_RPC_ENDPOINT. COPYLIVE_RESET_DAY ("YYYY-MM-DD")
+zeroes that UTC day's loss count once, lifting its halt; state remembers the reset, so
+a restart the same day does not zero it again.
 """
 
 from __future__ import annotations
@@ -63,6 +65,7 @@ SLIPPAGE_BPS = 1500
 MAX_COINS = 10
 MAX_EXPOSURE_SOL = 4.0
 DAILY_LOSS_SOL = 1.5
+RESET_DAY = os.environ.get("COPYLIVE_RESET_DAY", "").strip()
 CRASH = 0.80
 CRASH_CONFIRM = 2
 FULL_EXIT_SHARE = 0.98
@@ -189,6 +192,7 @@ class CopyLive(fl.FarmLive):
         self.day = utc_day(time.time())
         self.day_pnl = 0.0
         self.total_pnl = 0.0
+        self.reset_done = ""
         self.last_crash_check = 0.0
         self.last_exit_retry = 0.0
 
@@ -203,6 +207,7 @@ class CopyLive(fl.FarmLive):
             self.day = st.get("day", self.day)
             self.day_pnl = st.get("day_pnl", 0.0)
             self.total_pnl = st.get("total_pnl", 0.0)
+            self.reset_done = st.get("reset_done", "")
         for mint, p in self.positions.items():
             if "exit_pending" in p:
                 continue
@@ -214,6 +219,13 @@ class CopyLive(fl.FarmLive):
             if stuck:
                 logger.warning(f"[exit] {mint} leader sold out earlier; retrying our sell")
         self.roll_day(time.time())
+        if RESET_DAY and RESET_DAY == self.day and self.reset_done != RESET_DAY:
+            logger.warning(
+                f"[day] {self.day} loss count {self.day_pnl:+.4f} SOL reset to 0 "
+                "(COPYLIVE_RESET_DAY); copy buys resume"
+            )
+            self.day_pnl, self.reset_done = 0.0, RESET_DAY
+            self.save()
 
     def save(self) -> None:
         st = {
@@ -223,6 +235,7 @@ class CopyLive(fl.FarmLive):
             "day": self.day,
             "day_pnl": self.day_pnl,
             "total_pnl": self.total_pnl,
+            "reset_done": self.reset_done,
         }
         tmp = DATA / "state.json.tmp"
         tmp.write_text(json.dumps(st, indent=1))
