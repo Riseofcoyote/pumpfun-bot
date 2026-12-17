@@ -10,7 +10,8 @@ FULL_EXIT_SHARE or more of its holding sells all of ours.
 Limits on new buys: at most MAX_COINS different coins open (a repeat buy of a coin
 already held is allowed at the cap), at most MAX_EXPOSURE_SOL of cost in open
 copies, and none for the rest of the UTC day once that day's realized copy P&L is
-DAILY_LOSS_SOL or worse. Sells always run. A position whose Jupiter sell quote is
+DAILY_LOSS_SOL or worse, and none of a coin Jupiter dates more than MAX_TOKEN_AGE_H
+hours old. Sells always run. A position whose Jupiter sell quote is
 at or below (1 - CRASH) of its remaining cost on two checks in a row is sold whole.
 A full exit whose attempts all fail stays marked and is retried every EXIT_RETRY_S
 until it lands; the unconfirmed attempts are kept so a late landing is booked.
@@ -66,6 +67,9 @@ SLIPPAGE_BPS = 1500
 MAX_COINS = 10
 MAX_EXPOSURE_SOL = 4.0
 DAILY_LOSS_SOL = 1.5
+# Coins older than this are not copied: the leader's old-coin buys lost money.
+MAX_TOKEN_AGE_H = 12.0
+JUP_TOKENS = "https://lite-api.jup.ag/tokens/v2/search"
 RESET_DAY = os.environ.get("COPYLIVE_RESET_DAY", "").strip()
 CRASH = 0.80
 CRASH_CONFIRM = 2
@@ -176,6 +180,32 @@ def leader_trade(tx: dict, wallet: str) -> dict | None:
         "dex": dex_of(tx),
         "ts": tx.get("blockTime"),
     }
+
+
+def token_age_h(mint: str, now: float) -> tuple[float | None, str | None]:
+    """The mint's age in hours from its Jupiter tokens/v2 createdAt.
+
+    Returns (age, None), or (None, None) when Jupiter has no record or no date (a
+    coin minutes old may not be listed yet), or (None, reason) when the lookup
+    failed; the caller skips the buy only in that last case.
+    """
+    doc = None
+    for wait in (0, 1):
+        time.sleep(wait)
+        doc = fl.http(f"{JUP_TOKENS}?query={mint}", timeout=4)
+        if isinstance(doc, list):
+            break
+    if not isinstance(doc, list):
+        err = doc if isinstance(doc, dict) else {}
+        return None, str(err.get("_http") or err.get("_error") or "bad response")
+    tok = next((t for t in doc if t.get("id") == mint), None)
+    try:
+        created = calendar.timegm(
+            time.strptime(tok["createdAt"][:19], "%Y-%m-%dT%H:%M:%S")
+        )
+    except (KeyError, TypeError, ValueError):
+        return None, None
+    return (now - created) / 3600, None
 
 
 def utc_day(ts: float) -> str:
@@ -423,6 +453,26 @@ class CopyLive(fl.FarmLive):
                 }
             )
             return
+        age_h, err = token_age_h(mint, time.time())
+        if err or (age_h is not None and age_h > MAX_TOKEN_AGE_H):
+            why = (
+                f"token age unreadable ({err})"
+                if err
+                else f"token age {age_h:.1f} h > {MAX_TOKEN_AGE_H:.0f} h"
+            )
+            logger.warning(f"[skip] {mint}: {why}")
+            self.log_copy(
+                {
+                    "action": "skip",
+                    "mint": mint,
+                    "leader_sig": sig,
+                    "leader_price": lt["price"],
+                    "note": why,
+                }
+            )
+            return
+        if age_h is None:
+            logger.warning(f"[age] {mint}: Jupiter has no date for it; copying")
         if lt["decimals"] is None:
             logger.warning(f"[skip] {mint}: decimals unknown")
             return
