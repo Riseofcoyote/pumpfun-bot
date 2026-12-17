@@ -187,6 +187,14 @@ def leader_trade(tx: dict, wallet: str) -> dict | None:
     }
 
 
+# Mint -> creation time (epoch s); a mint's createdAt never changes.
+_CREATED: dict[str, float] = {}
+# Seconds before each lookup attempt. The Jupiter endpoint is keyless and shared
+# with every other process on the machine, so a 429 in a burst is routine; the
+# later waits only run when the earlier attempts failed.
+AGE_LOOKUP_WAITS = (0, 1, 2, 3)
+
+
 def token_age_h(mint: str, now: float) -> tuple[float | None, str | None]:
     """The mint's age in hours from its Jupiter tokens/v2 createdAt.
 
@@ -194,8 +202,10 @@ def token_age_h(mint: str, now: float) -> tuple[float | None, str | None]:
     coin minutes old may not be listed yet), or (None, reason) when the lookup
     failed; the caller skips the buy only in that last case.
     """
+    if mint in _CREATED:
+        return (now - _CREATED[mint]) / 3600, None
     doc = None
-    for wait in (0, 1):
+    for wait in AGE_LOOKUP_WAITS:
         time.sleep(wait)
         doc = fl.http(f"{JUP_TOKENS}?query={mint}", timeout=4)
         if isinstance(doc, list):
@@ -210,6 +220,7 @@ def token_age_h(mint: str, now: float) -> tuple[float | None, str | None]:
         )
     except (KeyError, TypeError, ValueError):
         return None, None
+    _CREATED[mint] = created
     return (now - created) / 3600, None
 
 
