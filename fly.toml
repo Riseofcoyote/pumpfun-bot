@@ -54,13 +54,16 @@ swap_size_mb = 512
   PAPER_SIZE_SOL = "0.2"
   HOURSHADOW_DATA_DIR = "/data/trades/hourshadow"
 
-# Two paper testers (src/narrative, src/hourshadow), the live hourly trader (src/hourlive)
-# and the live copy trader (src/copylive); if any exits, the machine restarts all four. Retired by Rock on Dec 3 for finding no
+# Two paper testers (src/narrative, src/hourshadow), the live hourly trader (src/hourlive),
+# the live copy trader (src/copylive) and its paper twin copypaper (Rock, Dec 17: the
+# same engine on paper, copying every leader buy with no age limit or caps, so the 12 h
+# limit can be checked against coins it skips; state in /data/trades/copypaper); if any
+# exits, the machine restarts all five. Retired by Rock on Dec 3 for finding no
 # edge after costs: src/trending, src/devwatch, src/volbot (their state stays on the
 # volume); src/kolwatch earlier. To go back to the new-coin sniper, use:
 #   app = "sh -c 'mkdir -p /data/trades /data/logs && exec uv run --no-sync pump_bot'"
 [processes]
-  app = "bash -c 'mkdir -p /data/trades/trending /data/trades/devwatch /data/trades/narrative /data/trades/volbot /data/trades/farmlive /data/trades/hourlive /data/trades/hourpaper /data/trades/hourlive2 /data/trades/hourshadow /data/trades/copylive /data/logs && cd /app/src && /app/.venv/bin/python -m narrative.engine & cd /app/src && /app/.venv/bin/python -m hourlive.engine & cd /app/src && /app/.venv/bin/python -m hourshadow.engine & cd /app/src && /app/.venv/bin/python -m copylive.engine & wait -n; exit 1'"
+  app = "bash -c 'mkdir -p /data/trades/trending /data/trades/devwatch /data/trades/narrative /data/trades/volbot /data/trades/farmlive /data/trades/hourlive /data/trades/hourpaper /data/trades/hourlive2 /data/trades/hourshadow /data/trades/copylive /data/trades/copypaper /data/logs && cd /app/src && /app/.venv/bin/python -m narrative.engine & cd /app/src && /app/.venv/bin/python -m hourlive.engine & cd /app/src && /app/.venv/bin/python -m hourshadow.engine & cd /app/src && /app/.venv/bin/python -m copylive.engine & cd /app/src && COPYLIVE_ENABLED=0 COPYLIVE_DATA_DIR=/data/trades/copypaper COPYLIVE_MAX_TOKEN_AGE_H=0 COPYLIVE_MAX_COINS=100000 COPYLIVE_MAX_EXPOSURE_SOL=100000 COPYLIVE_DAILY_LOSS_SOL=100000 /app/.venv/bin/python -m copylive.engine & wait -n; exit 1'"
 
 # The bot exits with code 0 if its trading process stops, and Fly's default
 # (on-failure) does not restart on code 0. Always restart instead.

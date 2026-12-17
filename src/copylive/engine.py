@@ -30,7 +30,9 @@ restart, buys older than STALE_BUY_S are not copied; sells still are.
 
 Env: COPYLIVE_DATA_DIR, COPYLIVE_ENABLED ("1" trades real funds; anything else
 paper-trades at Jupiter's quote and never loads the key), COPYLIVE_WALLET,
-SOLANA_PRIVATE_KEY, SOLANA_NODE_RPC_ENDPOINT. COPYLIVE_RESET_DAY ("YYYY-MM-DD")
+SOLANA_PRIVATE_KEY, SOLANA_NODE_RPC_ENDPOINT, and for a paper tester
+COPYLIVE_MAX_TOKEN_AGE_H, COPYLIVE_MAX_COINS, COPYLIVE_MAX_EXPOSURE_SOL and
+COPYLIVE_DAILY_LOSS_SOL (see the constants). COPYLIVE_RESET_DAY ("YYYY-MM-DD")
 zeroes that UTC day's loss count once, lifting its halt; state remembers the reset, so
 a restart the same day does not zero it again.
 """
@@ -64,11 +66,14 @@ LEADER = os.environ.get(
 ).strip()
 SIZE_SOL = float(os.environ.get("COPYLIVE_SIZE_SOL", "0.25"))
 SLIPPAGE_BPS = 1500
-MAX_COINS = 10
-MAX_EXPOSURE_SOL = 4.0
-DAILY_LOSS_SOL = 1.5
+# The four limits below are env-overridable for the paper tester (copypaper); the
+# live trader runs on these defaults.
+MAX_COINS = int(os.environ.get("COPYLIVE_MAX_COINS", "10"))
+MAX_EXPOSURE_SOL = float(os.environ.get("COPYLIVE_MAX_EXPOSURE_SOL", "4.0"))
+DAILY_LOSS_SOL = float(os.environ.get("COPYLIVE_DAILY_LOSS_SOL", "1.5"))
 # Coins older than this are not copied: the leader's old-coin buys lost money.
-MAX_TOKEN_AGE_H = 12.0
+# 0 turns the limit off; the age is still looked up and logged with each buy.
+MAX_TOKEN_AGE_H = float(os.environ.get("COPYLIVE_MAX_TOKEN_AGE_H", "12"))
 JUP_TOKENS = "https://lite-api.jup.ag/tokens/v2/search"
 RESET_DAY = os.environ.get("COPYLIVE_RESET_DAY", "").strip()
 CRASH = 0.80
@@ -454,7 +459,9 @@ class CopyLive(fl.FarmLive):
             )
             return
         age_h, err = token_age_h(mint, time.time())
-        if err or (age_h is not None and age_h > MAX_TOKEN_AGE_H):
+        if MAX_TOKEN_AGE_H > 0 and (
+            err or (age_h is not None and age_h > MAX_TOKEN_AGE_H)
+        ):
             why = (
                 f"token age unreadable ({err})"
                 if err
@@ -472,7 +479,10 @@ class CopyLive(fl.FarmLive):
             )
             return
         if age_h is None:
-            logger.warning(f"[age] {mint}: Jupiter has no date for it; copying")
+            logger.warning(
+                f"[age] {mint}: no date ({err or 'Jupiter has none'}); copying"
+            )
+        lt = lt | {"age_h": age_h}
         if lt["decimals"] is None:
             logger.warning(f"[skip] {mint}: decimals unknown")
             return
@@ -548,6 +558,7 @@ class CopyLive(fl.FarmLive):
                 "leader_price": lt["price"],
                 "leader_ts": lt["ts"],
                 "decimals": lt["decimals"],
+                "age_h": lt.get("age_h"),
             }
             logger.warning(f"[limbo] buy of {mint} unconfirmed; re-checking {sig_ours}")
             self.save()
@@ -610,6 +621,8 @@ class CopyLive(fl.FarmLive):
         if delay is not None:
             p["delays"].append(delay)
         gap = (price / lt["price"] - 1) if price else None
+        age_h = lt.get("age_h")
+        age = "unknown" if age_h is None else f"{age_h:.1f} h"
         self.log_copy(
             {
                 "action": "buy",
@@ -623,12 +636,12 @@ class CopyLive(fl.FarmLive):
                 "delay_s": delay,
                 "our_sig": our_sig or "",
                 "leader_sig": leader_sig,
-                "note": f"buy #{p['buys']} of this coin",
+                "note": f"buy #{p['buys']} of this coin; age {age}",
             }
         )
         logger.warning(
             f"[buy] {mint} {cost:.4f} SOL @ {price} ({'' if gap is None else f'{gap:+.1%} '}"
-            f"vs leader) delay {delay}s; open {len(self.positions)} "
+            f"vs leader) delay {delay}s age {age}; open {len(self.positions)} "
             f"exposure {self.exposure():.2f} SOL"
         )
         self.save()
@@ -1040,6 +1053,7 @@ class CopyLive(fl.FarmLive):
                     "price": b["leader_price"],
                     "ts": b["leader_ts"],
                     "decimals": b["decimals"],
+                    "age_h": b.get("age_h"),
                 }
                 self.add_fill(b["mint"], lt, b["leader_sig"], sig, "LANDED", fill)
             elif self.chain.status(sig) == "REVERTED" or now - b["t"] > LIMBO_S:
