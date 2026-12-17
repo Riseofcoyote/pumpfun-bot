@@ -606,11 +606,8 @@ class CopyLive(fl.FarmLive):
                     if f and f["raw"] < 0:
                         late = (s, f)
                         break
-                if late is None:
-                    p["tokens"] = held  # sold by hand; finish() writes the rest off
-            if late is None and p["tokens"] <= 0:
-                self.finish(mint, why + " (none left)")
-                return True
+                if late is None and self.hand_sold(mint, held):
+                    return True
             if late is not None:
                 sig, fill = late
                 status = "SUCCESS"
@@ -710,15 +707,51 @@ class CopyLive(fl.FarmLive):
         self.save()
         return False
 
+    def hand_sold(self, mint: str, held: int) -> bool:
+        """Take tokens Rock sold by hand out of the position at no P&L; True when none are left.
+
+        held is the wallet's raw balance, below p["tokens"]. Hand sells are his call, so
+        they count neither for nor against the copy trader: the sold share of the cost
+        basis leaves with them. A zero balance is read twice, so one empty RPC answer
+        cannot close a position that still holds tokens.
+        """
+        p = self.positions[mint]
+        if held <= 0:
+            time.sleep(2)
+            again = self.chain.token_balance(self.owner, mint)
+            if again is None or again > 0:
+                return False
+        gone = p["tokens"] - held
+        frac = min(1.0, gone / p["tokens"])
+        basis = p["cost_sol"] * frac
+        p["tokens"] = held
+        p["cost_sol"] -= basis
+        p["hand_sold_cost"] = p.get("hand_sold_cost", 0.0) + basis
+        self.log_copy(
+            {
+                "action": "hand_sell",
+                "mint": mint,
+                "status": "SEEN",
+                "tokens": gone / 10 ** (p.get("decimals") or 6),
+                "note": f"sold by hand: {frac:.0%} of ours, cost {basis:.4f} SOL left the "
+                "books at no P&L",
+            }
+        )
+        logger.warning(
+            f"[hand] {mint} {frac:.0%} of ours sold by hand; its {basis:.4f} SOL cost "
+            "leaves the books at no P&L"
+        )
+        if held <= 0:
+            self.finish(mint, "sold by hand")
+            return True
+        self.save()
+        return False
+
     def finish(self, mint: str, why: str) -> None:
         """Close out a coin: closed.csv row, drop the position, refund the token account's rent."""
         p = self.positions.pop(mint, None)
         if not p:
             return
-        if p["cost_sol"] > 1e-9 and p["tokens"] <= 0:
-            # Tokens left the wallet without our sell (by hand); count the rest as gone.
-            p["realized"] -= p["cost_sol"]
-            self.book(-p["cost_sol"])
         lb, ls = p["leader_buy_tokens"], p["leader_sell_tokens"]
         self.log_closed(
             {
@@ -830,6 +863,10 @@ class CopyLive(fl.FarmLive):
         for mint, p in list(self.positions.items()):
             if p["tokens"] <= 0 or p["cost_sol"] <= 0:
                 continue
+            if ENABLED and not p.get("unconfirmed_sells"):
+                held = self.chain.token_balance(self.owner, mint)
+                if held is not None and held < p["tokens"] and self.hand_sold(mint, held):
+                    continue
             q = self.quote(mint, WSOL, p["tokens"], SELL_SLIPPAGE_BPS[0])
             if not q:
                 continue
