@@ -12,6 +12,8 @@ already held is allowed at the cap), at most MAX_EXPOSURE_SOL of cost in open
 copies, and none for the rest of the UTC day once that day's realized copy P&L is
 DAILY_LOSS_SOL or worse. Sells always run. A position whose Jupiter sell quote is
 at or below (1 - CRASH) of its remaining cost on two checks in a row is sold whole.
+A full exit whose attempts all fail stays marked and is retried every EXIT_RETRY_S
+until it lands; the unconfirmed attempts are kept so a late landing is booked.
 A buy needs SIZE_SOL + RESERVE_SOL in the wallet, which it shares with the hourly
 trader, so the hourly round keeps its stake.
 
@@ -69,6 +71,7 @@ SELL_SLIPPAGE_BPS = (1500, 2500, 4000)
 RESERVE_SOL = 0.30
 POLL_S = 1.0
 CRASH_CHECK_S = 60
+EXIT_RETRY_S = 300
 STALE_BUY_S = 120
 # The paper test ignored leader swaps under this size; buys still are, sells of a held coin are not.
 MIN_LEADER_SOL = 0.01
@@ -187,6 +190,7 @@ class CopyLive(fl.FarmLive):
         self.day_pnl = 0.0
         self.total_pnl = 0.0
         self.last_crash_check = 0.0
+        self.last_exit_retry = 0.0
 
     # ----- state
     def load(self) -> None:
@@ -199,6 +203,16 @@ class CopyLive(fl.FarmLive):
             self.day = st.get("day", self.day)
             self.day_pnl = st.get("day_pnl", 0.0)
             self.total_pnl = st.get("total_pnl", 0.0)
+        for mint, p in self.positions.items():
+            if "exit_pending" in p:
+                continue
+            # State from before exits were retried: a position the leader has sold
+            # out of while none of ours sold is a full exit that gave up.
+            lb, ls = p.get("leader_buy_tokens", 0), p.get("leader_sell_tokens", 0)
+            stuck = lb > 0 and ls >= FULL_EXIT_SHARE * lb and not p.get("sold_ui")
+            p["exit_pending"] = "leader sold all" if stuck else None
+            if stuck:
+                logger.warning(f"[exit] {mint} leader sold out earlier; retrying our sell")
         self.roll_day(time.time())
 
     def save(self) -> None:
@@ -565,7 +579,7 @@ class CopyLive(fl.FarmLive):
         if leader:
             p["leader_sell_sol"] += leader["sol"]
             p["leader_sell_tokens"] += leader["tokens"]
-        unconfirmed: list[str] = []
+        unconfirmed: list[str] = list(p.get("unconfirmed_sells", []))
         for attempt, bps in enumerate(SELL_SLIPPAGE_BPS):
             held = (
                 self.chain.token_balance(self.owner, mint) if ENABLED else p["tokens"]
@@ -589,6 +603,7 @@ class CopyLive(fl.FarmLive):
                 status = "SUCCESS"
                 sold_raw, got, ts = -fill["raw"], fill["sol"], fill["ts"]
                 ui = -fill["ui"]
+                unconfirmed.remove(sig)
                 logger.warning(f"[sell] {mint} earlier attempt {sig} landed late")
             else:
                 amount = p["tokens"] if full else max(1, int(p["tokens"] * share))
@@ -639,6 +654,7 @@ class CopyLive(fl.FarmLive):
             p["sold_sol"] += got
             p["sold_ui"] += ui
             p["realized"] += pnl
+            p["unconfirmed_sells"] = unconfirmed[-9:]
             self.book(pnl)
             price = got / ui if ui else None
             lp = leader["price"] if leader else None
@@ -665,12 +681,18 @@ class CopyLive(fl.FarmLive):
                 f"[sell] {mint} {why}: {frac:.0%} for {got:.4f} SOL pnl {pnl:+.4f}; "
                 f"today {self.day_pnl:+.4f} total {self.total_pnl:+.4f}"
             )
-            if p["tokens"] <= 0 or full:
+            if p["tokens"] <= 0 or (full and late is None):
                 self.finish(mint, why)
+            elif full:
+                p["exit_pending"] = why  # a late partial landed; the rest still goes
             self.save()
             return True
+        p["unconfirmed_sells"] = unconfirmed[-9:]
+        if full:
+            p["exit_pending"] = why
         logger.warning(
             f"[sell] {mint} {why}: gave up after {len(SELL_SLIPPAGE_BPS)} attempts"
+            + (f"; retrying every {EXIT_RETRY_S}s" if full else "")
         )
         self.save()
         return False
@@ -815,6 +837,13 @@ class CopyLive(fl.FarmLive):
                 p["crash_hits"] = 0
         self.save()
 
+    def retry_exits(self) -> None:
+        """Retry every full exit that gave up earlier."""
+        for mint, p in list(self.positions.items()):
+            why = p.get("exit_pending")
+            if why:
+                self.sell_share(mint, 1.0, why if why.startswith("retry") else f"retry {why}")
+
     def handle(self, entry: dict, now: float) -> bool:
         """Act on one leader signature; False when its transaction is not readable yet."""
         sig = entry["signature"]
@@ -866,6 +895,9 @@ class CopyLive(fl.FarmLive):
         if self.positions and now - self.last_crash_check >= CRASH_CHECK_S:
             self.last_crash_check = now
             self.check_crashes()
+        if self.positions and now - self.last_exit_retry >= EXIT_RETRY_S:
+            self.last_exit_retry = now
+            self.retry_exits()
 
     def run(self) -> None:
         bal = self.chain.sol_balance(self.owner) if self.owner else None
