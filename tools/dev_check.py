@@ -59,7 +59,7 @@ def keys_of(tx):
 
 
 def get_tx(sig):
-    return cw.rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}])
+    return cw.rpc("getTransaction", [sig, {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 1}])
 
 
 def sigs(addr, before=None, limit=1000):
