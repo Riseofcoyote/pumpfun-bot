@@ -1,0 +1,21 @@
+Bqj8 coin links, Dec 17 (coin_links.py 6 shards, dev_check.py, copy_paper_report.py; read-only)
+Coins: 154 of 267 Bqj8 coins Dec 10-17 (shards 0 and 4 hit the 2 h job limit); creators for 265 of 289.
+
+Creators: 260 different for 265 coins. Repeats only JUPW3 and BAGSB (launchpads, 3 each).
+No coin created or bundled by Bqj8 or the early-buyer group. Funders step ran out of time.
+
+Wallets buying the coin before Bqj8 (coins, median lead):
+ 9fcM 48 (6 min), 3AoQ 36 (16 min), Dk9v 35 (24 min), DZcy 34 (7 min), 3CV2 34 (0 s, same second)
+ Bqj8's own result is no better when they bought first; with 2+ of 9fcM/3AoQ/Dk9v/DZcy
+ first: 42 coins, 60% win, +2.6% mean vs 69%, +7.9% without.
+
+Wallets buying 0-120 s after Bqj8 (coins of 141, median lag): Q3KT 64 (5 s), 8svr 42 (1 s),
+ ArQJ 33 (1 s), BNyV 31 (1 s), Et8w (ours) 27 (3 s), HCbU 23 (0 s), FSJX 21 (0 s), 8RQy 21 (1 s).
+ Median 5 other buyers in the 2 minutes after Bqj8; at least 6 copy bots land before our ~3 s.
+
+Bqj8's own fills, 146 closed: 66% win. Pool age <12 h at its buy: 45 coins 73% win +8.0% mean;
+ 12 h+: 101 coins 63% win +5.7%.
+
+Paper copy report (Dec 10-17, 0.25 SOL, costs in, 1 min late): Bqj8 +1.615 realized (56% win);
+ 3CV2 -1.565. Bqj8 <12 h pool: whole test +2.920 vs 12 h+ -1.306; since the rule (Dec 15 20:00):
+ <12 h +0.402 (18 closed) vs 12 h+ +0.892 (29 closed).
