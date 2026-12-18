@@ -1,0 +1,28 @@
+=== PAPER COPY REPORT: 3204 wallet swaps (1557 buys), 1796922236 to 1797526442 (unix), 0.25 SOL a copy
+wallet    delay closed  win%  realized open  open pnl   spent missed
+29Ta7qie  their    159    44    -1.211   12    -0.161   92.00      0
+29Ta7qie  1m       159    40    -3.199   12    -0.174   92.00      0
+3CV2e8g8  their    168    51    +0.557   11    -0.168   83.75      0
+3CV2e8g8  1m       154    47    -1.565   11    -0.174   78.50     21
+4rtj38LL  their      0     -    +0.000    2    -0.007    0.50      0
+4rtj38LL  1m         0     -    +0.000    1    -0.006    0.25      1
+68wNYWFa  their     52    44    -1.211    0    +0.000   20.25      0
+68wNYWFa  1m        52    38    -1.743    0    +0.000   20.25      0
+8KJTD7qM  their     51    29    -0.664    3    -0.117   33.50      0
+8KJTD7qM  1m        51    27    -0.870    3    -0.122   33.50      0
+ApEGuisw  their     23    35    -0.397    0    +0.000    8.00      0
+ApEGuisw  1m        22    14    -1.174    1    -0.006    7.75      1
+Bqj8pSbj  their    249    64    +5.732   13    -0.127  135.00      0
+Bqj8pSbj  1m       224    56    +1.615   14    -0.174  126.00     36
+GkqnbJYm  their     23    43    -0.232    0    +0.000    8.00      0
+GkqnbJYm  1m        22    14    -1.174    1    -0.006    7.75      1
+HVFZbV9T  their     13    62    +0.767    0    +0.000    8.25      0
+HVFZbV9T  1m        13     8    -0.277    0    +0.000    8.25      0
+ALL their: 738 coins closed, 51% won, realized +3.341 SOL, open -0.579 SOL
+ALL 1m   : 697 coins closed, 43% won, realized -8.388 SOL, open -0.663 SOL
+=== UNDER-12H RULE: copy Bqj8pSbj only on coins whose main pool was under 12 h old at its first buy (77 of 257 coins; 1 with no pool age)
+  whole test     <12h 1m:  69 closed, win  70%, realized +2.920, 2 open -0.013 SOL
+  whole test     12h+ 1m: 155 closed, win  50%, realized -1.306, 12 open -0.058 SOL
+  since rule set <12h 1m:  18 closed, win  78%, realized +0.402, 2 open -0.013 SOL
+  since rule set 12h+ 1m:  29 closed, win  62%, realized +0.892, 8 open -0.041 SOL
+=== END REPORT
